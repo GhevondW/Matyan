@@ -84,7 +84,7 @@ fn output(mut c: Command) -> Out {
 impl T {
     fn new() -> T {
         let tmp = tempfile::tempdir().unwrap();
-        let base = tmp.path().canonicalize().unwrap();
+        let base = canonical(tmp.path());
         let dir = base.join("proj");
         std::fs::create_dir_all(&dir).unwrap();
         T {
@@ -657,4 +657,14 @@ fn agent_sessions_get_event_notices_across_invocations() {
     // Another session of the same agent has its own file and no notices.
     let o = t.agent("claude-code", "w2", &["next"]);
     assert!(!o.stdout.contains('!'), "{}", o.stdout);
+}
+
+/// `canonicalize` without Windows' `\\?\` verbatim prefix, which git can't read
+/// ("unknown error occurred while reading the configuration files").
+fn canonical(p: &std::path::Path) -> std::path::PathBuf {
+    let c = p.canonicalize().unwrap();
+    match c.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+        Some(rest) => std::path::PathBuf::from(rest),
+        None => c,
+    }
 }

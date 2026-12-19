@@ -35,7 +35,7 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Tests
-        run: cargo test --workspace
+        run: cargo test --workspace --no-fail-fast
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

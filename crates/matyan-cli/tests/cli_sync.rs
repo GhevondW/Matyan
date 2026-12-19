@@ -29,7 +29,7 @@ impl Out {
 impl World {
     fn new() -> World {
         let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path().canonicalize().unwrap();
+        let root = canonical(tmp.path());
         std::fs::create_dir_all(root.join("userhome")).unwrap();
         std::fs::write(root.join("gitconfig"), "[init]\n\tdefaultBranch = main\n").unwrap();
         World { _tmp: tmp, root }
@@ -274,4 +274,14 @@ fn init_with_a_data_repo_and_dir_mode_sync() {
     w.ok("a", &d, &["init", "--data", "dir:data", "--prefix", "pl"]);
     let o = w.ok("a", &d, &["sync"]);
     assert_eq!(o.stdout, "sync: not available for dir: data\n");
+}
+
+/// `canonicalize` without Windows' `\\?\` verbatim prefix, which git can't read
+/// ("unknown error occurred while reading the configuration files").
+fn canonical(p: &std::path::Path) -> std::path::PathBuf {
+    let c = p.canonicalize().unwrap();
+    match c.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+        Some(rest) => std::path::PathBuf::from(rest),
+        None => c,
+    }
 }
