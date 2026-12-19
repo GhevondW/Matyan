@@ -10,9 +10,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::hlc::Hlc;
-use crate::ids::{ChangeId, OpId, TicketId};
+use crate::ids::{ChangeId, OpId, ReplicaId, TicketId};
 
-/// The whole project state: every ticket that any op names, and the project-level state.
+/// The key of the total order of ops (format.md section 6): the change's HLC, replica and ID,
+/// then the op's index in the change.
+pub type OpOrderKey<'a> = (Hlc, &'a str, &'a str, u32);
+
+/// The whole project state: every ticket that any op names (including tickets whose `create`
+/// has not arrived, with `exists == false`), and the project-level state.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct State {
     pub tickets: BTreeMap<TicketId, TicketState>,
@@ -106,9 +111,18 @@ pub struct Candidate {
     pub op: OpId,
     pub hlc: Hlc,
     pub actor: String,
-    /// The value written, for kind `field`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// The value written, for kind `field` (a written `null` is `Some(Value::Null)`).
+    #[serde(
+        default,
+        deserialize_with = "some_value",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub value: Option<Value>,
+}
+
+/// A present key, even `null`, is `Some`; an absent key is `None` (through `default`).
+fn some_value<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Value>, D::Error> {
+    Value::deserialize(d).map(Some)
 }
 
 /// A semantic conflict on one ticket (format.md 8.7).
@@ -142,8 +156,15 @@ pub struct TicketState {
     pub exists: bool,
     /// The first `create` in total order.
     pub created: Option<Stamp>,
-    /// The HLC of the last change that touched the ticket.
+    /// The replica of the first `create`'s change: with `created` it gives the op's place in the
+    /// total order ([`TicketState::created_order_key`]), which orders ready work.
+    #[serde(default)]
+    pub created_replica: Option<ReplicaId>,
+    /// The HLC of the last change (in total order) with an op naming the ticket.
     pub updated: Option<Hlc>,
+    /// The actor ID of that change.
+    #[serde(default)]
+    pub updated_by: Option<String>,
     /// Last-writer-wins fields, known and extra: `title`, `status`, `priority`, `assignee`,
     /// `type`, `deleted`, and any other name.
     pub fields: BTreeMap<String, FieldValue>,
@@ -155,7 +176,8 @@ pub struct TicketState {
     pub notes: Vec<Note>,
     pub claim: Option<Claim>,
     pub lost_claims: Vec<LostClaim>,
-    /// Conflicts in the order the fold recorded them.
+    /// The conflicts the fold found (format.md 8.7), sorted by ID. Dependency cycles are not
+    /// here: they are derived at query time (`crate::query::cycles`).
     pub conflicts: Vec<Conflict>,
 }
 
@@ -166,7 +188,9 @@ impl TicketState {
             id,
             exists: false,
             created: None,
+            created_replica: None,
             updated: None,
+            updated_by: None,
             fields: BTreeMap::new(),
             sets: BTreeMap::new(),
             description: Description::default(),
@@ -194,9 +218,28 @@ impl TicketState {
         self.field_str("status")
     }
 
-    /// The priority from 0 (most urgent) to 4; 2 if never set or not an integer.
+    /// The priority from 0 (most urgent) to 4; 2 if never set or not an integer. Ready work
+    /// uses [`TicketState::priority_value`] instead: a ticket without a priority sorts after 4.
     pub fn priority(&self) -> i64 {
-        self.field("priority").and_then(Value::as_i64).unwrap_or(2)
+        self.priority_value().unwrap_or(2)
+    }
+
+    /// The priority, or `None` if it was never set.
+    pub fn priority_value(&self) -> Option<i64> {
+        self.field("priority").and_then(Value::as_i64)
+    }
+
+    /// The first `create` op's place in the total order of section 6, if the ticket exists.
+    /// Without `created_replica` (a state stored by an older build) the replica sorts as `""`.
+    pub fn created_order_key(&self) -> Option<OpOrderKey<'_>> {
+        self.created.as_ref().map(|c| {
+            (
+                c.hlc,
+                self.created_replica.as_ref().map_or("", ReplicaId::as_str),
+                c.op.change.as_str(),
+                c.op.index,
+            )
+        })
     }
 
     pub fn assignee(&self) -> Option<&str> {

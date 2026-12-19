@@ -54,9 +54,18 @@ pub fn is_name(s: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'_')
 }
 
-/// A config key: names joined by `.`, at most 64 bytes in all.
+/// A config key: one or more names joined by `.` (format.md section 7).
 pub fn is_config_key(s: &str) -> bool {
-    s.len() <= 64 && s.split('.').all(is_name)
+    s.split('.').all(is_name)
+}
+
+/// A conflict ID: `cf-` and 12 lowercase hex characters (format.md 8.7).
+pub fn is_conflict_id(s: &str) -> bool {
+    s.strip_prefix("cf-").is_some_and(|h| {
+        h.len() == 12
+            && h.bytes()
+                .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+    })
 }
 
 /// `^[a-z][a-z0-9]{0,7}$`: a ticket-ID prefix.
@@ -187,7 +196,8 @@ impl TicketId {
     }
 }
 
-/// An op ID: `<change ID>/<index>` (format.md section 6).
+/// An op ID: `<change ID>/<index>` (format.md section 6). A change holds at most 1000 ops, so
+/// the index is 0 to 999, in decimal without leading zeros.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct OpId {
@@ -214,6 +224,7 @@ impl FromStr for OpId {
         let (change, index) = s.split_once('/').ok_or_else(err)?;
         let change = ChangeId::parse(change).map_err(|_| err())?;
         if index.is_empty()
+            || index.len() > 3
             || !index.bytes().all(|c| c.is_ascii_digit())
             || (index.len() > 1 && index.starts_with('0'))
         {
@@ -270,6 +281,16 @@ mod tests {
                 .is_err()
         );
         assert!("0123456789abcdef0123456789abcde/1".parse::<OpId>().is_err());
+        assert!(
+            "0123456789abcdef0123456789abcdef/999"
+                .parse::<OpId>()
+                .is_ok()
+        );
+        assert!(
+            "0123456789abcdef0123456789abcdef/1000"
+                .parse::<OpId>()
+                .is_err()
+        );
     }
 
     #[test]
@@ -289,6 +310,9 @@ mod tests {
         assert!(is_config_key("statuses"));
         assert!(is_config_key("ui.board.columns"));
         assert!(!is_config_key("ui..board"));
+        assert!(!is_config_key(""));
+        assert!(is_conflict_id("cf-0123456789ab"));
+        assert!(!is_conflict_id("cf-0123456789aB"));
         assert!(is_project_id("matyan"));
         assert!(!is_project_id("-matyan"));
         assert!(is_prefix("mt"));
