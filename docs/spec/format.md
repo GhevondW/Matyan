@@ -94,6 +94,7 @@ Every change file holds the **canonical JSON** of one change object, followed by
 | `machine` | string | Required. 1–64 chars, no `/`, `#` or control characters. |
 | `model` | string | Optional. 1–64 chars. |
 | `session` | string | Optional. 1–64 chars, no `/`, `#` or control characters. |
+| `via` | string | Optional. How the change was made when not by a direct command, for example `view` for a change ingested from a hand-edited view. Informational; the fold ignores it. |
 
 The **actor ID** is the string `<machine>/<name>`, followed by `#<session>` when there is a session. Examples: `laptop/claude-code#s42`, `laptop/ghevond`. Claims compare actor IDs.
 
@@ -141,7 +142,7 @@ Every op is an object with a type `t`. Ticket ops also have `ticket`. Project op
 | `note` | `ticket`, `kind`, `body` | ticket | Append a comment, a handoff note or a work-log entry. |
 | `claim` | `ticket`, `lease_s`, optional `takeover` | ticket | Claim or renew a ticket. |
 | `release` | `ticket`, optional `force` | ticket | Release a claim. |
-| `resolve` | `ticket`, `conflict`, `choice` | ticket | Mark a conflict resolved. |
+| `resolve` | `ticket`, `conflict`, `choice`, optional `pick` | ticket | Mark a conflict resolved. |
 | `ask` | `question`, optional `options`, optional `ticket` | project | A question for the human (the inbox). |
 | `answer` | `ask`, `text` | project | The human's answer to an `ask`. |
 | `config` | `key`, `value` | project | A project setting, last writer wins. |
@@ -166,12 +167,13 @@ Value rules:
 - **`desc`:**
   - `text`: a string of at most 65,536 bytes.
   - `base`: the change ID of the description version the writer started from, or `null` if it saw no description.
-- **`note`:** `kind` is `comment`, `handoff`, `worklog` or any other name; `body` is a string of 1 to 65,536 bytes.
+- **`note`:** `kind` is `comment`, `handoff`, `worklog` or any other name except `revision`, which is reserved for the synthetic notes of section 8.5; `body` is a string of 1 to 65,536 bytes.
 - **`claim`:** `lease_s` is an integer from 60 to 86,400; `takeover` is a boolean, default `false`.
 - **`release`:** `force` is a boolean, default `false`.
 - **`resolve`:**
   - `conflict`: a conflict ID (section 8.7).
   - `choice`: one of `keep`, `ours`, `theirs`, `edit`, `dismiss`. It is informational; the actual state comes from the other ops in the same change.
+  - `pick`: optional, the op ID of the chosen candidate. Writers include it when `choice` is `ours` or `theirs`, because those words are relative to the writer's replica. Informational.
 - **`ask`:**
   - `question`: 1 to 4,096 bytes.
   - `options`: 0 to 10 strings of 1–200 characters.
@@ -310,6 +312,8 @@ A conflict is **resolved** in either of two ways:
   - `create` has no implicit resolution.
   
   `resolved_by` is the first such op in total order, if there was no explicit resolve.
+
+A `resolve` op that names a `cycle` conflict (section 8.9) has no effect; a cycle is resolved only when a dependency is removed.
 
 These rules depend only on the set of changes, so every replica finds the same conflicts and the same resolutions.
 

@@ -24,7 +24,7 @@ If a daemon is added later, it sits behind the same engine API and keeps the loc
 5. If the index's `seq` moved, regenerate the views of this worktree (section 15).
 6. Return the result, with notices (section 14, mcp.md section 4.5).
 
-**Actors** (D21). The MCP server writes as kind `agent`. Its name is the MCP `clientInfo.name`: characters `/`, `#` and control characters become `-`, it is cut to 64 characters, and it is `agent` when absent. The session is `MATYAN_SESSION`, or else 6 random characters from `0123456789abcdefghjkmnpqrstvwxyz` chosen at process start. The model is `MATYAN_MODEL`, if set. The TUI writes as kind `human`, named by `MATYAN_HUMAN`, then `human` in `config.toml`, then the OS user name, with no session. The CLI picks its kind as in cli.md section 2: `--as`, then `MATYAN_ACTOR_KIND`, then agent detection (`CLAUDECODE=1` means an agent), else human. The machine is `MATYAN_MACHINE`, then `machine` in `config.toml`. If neither is set, it is the host name up to the first `.`, lowercased, with characters outside `[a-z0-9-]` replaced by `-`. That value is written into `config.toml` on first use, so it stays stable when the OS renames the host.
+**Actors** (D21). The MCP server writes as kind `agent`. Its name is `MATYAN_AGENT` if set, else the MCP `clientInfo.name`: characters `/`, `#` and control characters become `-`, it is cut to 64 characters, and it is `agent` when absent. The session is `MATYAN_SESSION`, or else 8 random characters from `0123456789abcdefghjkmnpqrstvwxyz` chosen at process start. The model is `MATYAN_MODEL`, if set. The TUI writes as kind `human`, named by `MATYAN_HUMAN`, then `human` in `config.toml`, then the OS user name, with no session. The CLI writes as kind `agent` when `MATYAN_AGENT` is set or `CLAUDECODE=1` is in the environment (name: `MATYAN_AGENT`, else `claude-code`; session `MATYAN_SESSION`), and otherwise as the human (cli.md section 2). The machine is `MATYAN_MACHINE`, then `machine` in `config.toml`. If neither is set, it is the host name up to the first `.`, lowercased, with characters outside `[a-z0-9-]` replaced by `-`. That value is written into `config.toml` on first use, so it stays stable when the OS renames the host.
 
 ## 2. Local state
 
@@ -39,7 +39,7 @@ Nothing in this section is ever committed. **Terms:** the *data dir* holds the p
 `<G>` is `git rev-parse --path-format=absolute --git-common-dir`, run in the manifest's directory. `<h>` is the first 12 hex characters of SHA-256 over the URL exactly as written in the manifest, so two spellings of one URL get two clones; that works, but costs space. In repo mode one data dir and one lock dir serve every project of that data repo on this machine.
 
 - **Lock dir:** `write.lock`, `sync.lock`, and their `*.owner` records (section 8); `data.index`, the private git index (section 9.4); `materialized`, the commit whose files are in the data dir; `last_fetch` (section 11).
-- **State dir:** `index.sqlite` with its `-wal` and `-shm` files (section 7); `replica.json` (section 4).
+- **State dir:** `index.sqlite` with its `-wal` and `-shm` files (section 7); `replica.json` (section 4); `sessions/<first 12 hex of SHA-256 of the actor ID>.json` for CLI agents with `MATYAN_SESSION`: the session's delivered notices, touched tickets, asks, description bases and model (cli.md section 7), written under `write.lock` and deleted after 30 days unused.
 - **Per worktree:** `<manifest dir>/.matyan/` holds `.gitignore` containing `*`, `views/` and `views.lock` (section 15).
 - **Global** `$MATYAN_HOME`, by default `~/.matyan` (`%USERPROFILE%\.matyan` on Windows): `config.toml`, `trusted.toml` (section 13), `repos/`, `logs/`.
 
@@ -60,6 +60,7 @@ timeout_s = 30       # write lock wait
 | `MATYAN_MANIFEST` | Path of the manifest to use. No walk-up. |
 | `MATYAN_MACHINE`, `MATYAN_HUMAN` | Override `machine` and `human` from `config.toml`. |
 | `MATYAN_SESSION`, `MATYAN_MODEL` | MCP actor session and model (section 1). |
+| `MATYAN_AGENT` | The agent name for the MCP server and the CLI; if set, the CLI writes as an agent (section 1, cli.md section 2). |
 | `MATYAN_GIT` | The git executable. Default: `git` on `PATH`. |
 | `MATYAN_LOCK_TIMEOUT` | Write lock wait, in seconds. |
 | `MATYAN_NONINTERACTIVE=1` | Run git non-interactively even with a TTY. |

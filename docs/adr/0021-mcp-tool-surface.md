@@ -45,5 +45,5 @@ Decided by Claude under the human's fast-track delegation (2026-12-20); implemen
 - Easier: agents pick the cheaper surface; a stale overwrite on one machine is refused instead of silently winning.
 - Harder: two surfaces share one engine call per tool and must not drift; tests run each tool through both.
 - The guards are specified in mcp.md section 3.9 and in the CLI spec. A ticket's revision is the HLC of the last change that touched it; a guard fails with `E_STALE` and the current values.
-- The CLI writes as kind `agent` when `--as`, `MATYAN_ACTOR_KIND=agent` or an agent environment (`CLAUDECODE=1`) says so, and as `human` otherwise (cli.md section 2).
+- The CLI writes as kind `agent` when `MATYAN_AGENT` is set or `CLAUDECODE=1` is in the environment, and as `human` otherwise; it has no flag to claim to be human (cli.md section 2).
 - Follow-up: measure in CI the token size of typical responses and of the tool schemas themselves (brief, section 6).

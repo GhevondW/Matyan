@@ -55,7 +55,7 @@ An agent may set a task to `done` once every acceptance criterion is checked and
 
 ## Milestones
 
-`P0` to `P3` are the phases before implementation (Bootstrap, Architecture, Spec, Plan). `M1` to `M6` are the implementation milestones, fixed in Phase 3.
+`P0` to `P3` are the phases before implementation (Bootstrap, Architecture, Spec, Plan). `M0` to `M6` are the implementation milestones (see `docs/plan.md`).
 
 ## IDs
 
@@ -65,11 +65,11 @@ An agent may set a task to `done` once every acceptance criterion is checked and
 
 | Here | In Matyan |
 |---|---|
-| `id` | kept as an alias of the new random ID |
+| `id` | the link `alias:<id>`; commands accept it as an ID |
 | `title`, `status` | title, status |
-| `milestone` | a label or field |
+| `milestone` | the label `milestone:<value>` |
 | `depends_on` | dependencies |
-| `created`, `updated` | timestamps of the imported ops |
+| `created`, `updated` | kept in the extra field `import` (op timestamps can't be backdated) |
 | Goal, Acceptance criteria, Notes | description |
 | Handoff | the latest handoff note |
 | `LOG.md` | decided in M5 |
