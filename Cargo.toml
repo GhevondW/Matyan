@@ -1,0 +1,58 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+repository = "https://github.com/GhevondW/Matyan"
+
+# Every external dependency, with the reason it is needed (brief section 7:
+# "don't add a dependency without explaining why"). See also ADR-0019.
+[workspace.dependencies]
+matyan-core = { path = "crates/matyan-core" }
+matyan-store = { path = "crates/matyan-store" }
+matyan-index = { path = "crates/matyan-index" }
+matyan-git = { path = "crates/matyan-git" }
+matyan-engine = { path = "crates/matyan-engine" }
+matyan-mcp = { path = "crates/matyan-mcp" }
+
+# JSON (de)serialization of change files, the state dump and CLI/MCP output.
+serde = { version = "1.0.230", features = ["derive"] }
+# The JSON model; its default sorted maps give the canonical key order.
+serde_json = "1.0.157"
+# SHA-256 for change IDs and conflict IDs (format.md 4.3, 8.7).
+sha2 = "0.11.3"
+# Typed error enums in the library crates.
+thiserror = "2.0.21"
+# The .matyan.toml manifest and ~/.matyan/*.toml.
+toml = "1.2.3"
+# OS randomness for ticket IDs and replica IDs.
+getrandom = "0.4.4"
+# The SQLite index, with SQLite compiled in (bundled) so there is no system dependency.
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+# Command-line parsing for the matyan binary.
+clap = { version = "4.6.10", features = ["derive"] }
+# Error context in the binary.
+anyhow = "1.0.105"
+# The official Rust MCP SDK (stdio server).
+rmcp = { version = "3.16.0", default-features = false, features = ["server", "macros", "transport-io"] }
+# Async runtime required by rmcp.
+tokio = { version = "1.54.2", features = ["rt", "macros", "io-std"] }
+# JSON Schemas for MCP tool parameters (used by rmcp).
+schemars = "1.2.3"
+# The TUI (matyan ui); its crossterm backend is re-exported as ratatui::crossterm.
+ratatui = { version = "0.30.2", default-features = false, features = ["crossterm"] }
+
+# Test-only.
+proptest = "1.12.0"
+tempfile = "3.27.0"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"

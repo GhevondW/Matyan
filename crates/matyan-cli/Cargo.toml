@@ -1,0 +1,27 @@
+[package]
+name = "matyan-cli"
+description = "The matyan binary: CLI, TUI (matyan ui) and MCP server (matyan mcp)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "matyan"
+path = "src/main.rs"
+
+[dependencies]
+matyan-core.workspace = true
+matyan-engine.workspace = true
+matyan-mcp.workspace = true
+serde_json.workspace = true
+clap.workspace = true
+anyhow.workspace = true
+ratatui.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

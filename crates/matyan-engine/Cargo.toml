@@ -1,0 +1,24 @@
+[package]
+name = "matyan-engine"
+description = "Matyan's library API used by every client: open, refresh, writes, queries, sync, views."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+matyan-core.workspace = true
+matyan-store.workspace = true
+matyan-index.workspace = true
+matyan-git.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+getrandom.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
