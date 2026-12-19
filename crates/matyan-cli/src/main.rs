@@ -40,6 +40,9 @@ fn main() {
             std::process::exit(code);
         }
     };
+    if let cli::Command::Mcp(_) = &cli.command {
+        std::process::exit(cmds::mcp(&cli.global));
+    }
     let actor_env = ActorEnv::from_process();
     let format = match (cli.global.json, cli.global.compact, cli.global.format) {
         (true, _, _) => Format::Json,

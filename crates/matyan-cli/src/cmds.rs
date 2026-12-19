@@ -293,7 +293,10 @@ pub fn run(ctx: &mut Ctx, cmd: &Command) -> Result<Output> {
         Command::Sync(_) => Err(not_implemented("sync", "M3")),
         Command::Status(_) => Err(not_implemented("status", "M3")),
         Command::Ui(a) => ui(ctx, a),
-        Command::Mcp(_) => Err(not_implemented("mcp", "M2")),
+        // `matyan mcp` owns stdout for JSON-RPC; main.rs runs it before this dispatch.
+        Command::Mcp(_) => Err(Error::internal(
+            "matyan mcp runs outside the command dispatch",
+        )),
         Command::Import(_) => Err(not_implemented("import", "M5")),
         Command::Link(_) => Err(not_implemented("link scan", "M4")),
     }
@@ -1484,4 +1487,30 @@ fn doctor(ctx: &mut Ctx, a: &DoctorArgs) -> Result<Output> {
     }
     let code = r.exit_code();
     Ok(Output::new(to_json!(&r), h).exit(code))
+}
+
+// ----- mcp --------------------------------------------------------------------------------------
+
+/// `matyan mcp` (mcp.md): the stdio MCP server of one agent session. Stdout carries protocol
+/// messages only; the server exits when stdin closes, without releasing claims. Returns the
+/// exit code.
+pub fn mcp(g: &crate::cli::Global) -> i32 {
+    let cwd = match &g.dir {
+        Some(d) => d.clone(),
+        None => match std::env::current_dir() {
+            Ok(d) => d,
+            Err(e) => {
+                eprintln!("error: cannot read the working directory: {e}");
+                return 1;
+            }
+        },
+    };
+    let backend = matyan_mcp::EngineBackend::from_process(cwd, g.project.clone());
+    match matyan_mcp::run_stdio(backend, matyan_mcp::ServerOptions::default()) {
+        Ok(()) => 0,
+        Err(e) => {
+            eprintln!("matyan mcp: {e}");
+            1
+        }
+    }
 }

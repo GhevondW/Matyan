@@ -222,7 +222,7 @@ fn init_create_show_list_in_text_and_json() {
     let elsewhere = tempfile::tempdir().unwrap();
     let o = output(base_cmd(&t.home, elsewhere.path(), &["list"]));
     assert_eq!(o.code, 9, "{}", o.stderr);
-    for (cmd, m) in [("sync", "M3"), ("status", "M3"), ("mcp", "M2")] {
+    for (cmd, m) in [("sync", "M3"), ("status", "M3")] {
         let o = t.run(&[cmd]);
         assert_eq!(o.code, 2);
         assert!(o.stderr.contains("not implemented yet") && o.stderr.contains(m));
