@@ -18,7 +18,6 @@ matyan-mcp.workspace = true
 matyan-tui = { path = "../matyan-tui" }
 serde_json.workspace = true
 clap.workspace = true
-anyhow.workspace = true
 ratatui.workspace = true
 
 [dev-dependencies]

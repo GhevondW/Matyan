@@ -35,6 +35,7 @@
 //! | Editor | [`Engine::edit_buffer`], [`Engine::apply_edit_buffer`] (`matyan update -e`) |
 //! | Sync | [`Engine::sync`] ([`SyncOptions`] → [`SyncReport`], also on `E_SYNC` / `E_REMOTE_INVALID` errors as [`Error::sync`]), [`Engine::status`] ([`StatusReport`]), [`Engine::sync_state`] ([`SyncState`], cheap, for the `sync_stale` and `sync_refused` notices); `sync_before_claim` runs inside [`Engine::claim`] and [`Engine::next_claim`] ([`ClaimSync`]) |
 //! | Repair | [`Engine::doctor`] |
+//! | Code and import | [`Engine::link_scan`] (`Ticket:` trailers, cli.md 6.23), [`Engine::import_tasks`] (`tasks/*.md`, cli.md 6.24) |
 //! | Machine | [`machine::trust_entries`], [`machine::manifest_for_project`], [`Engine::trust_info`], [`machine::machine_config_get`] / `_set` / `_list` |
 //! | Text | [`compact`]: the line formats of mcp.md section 4 (T-, META-, C-, Q-lines, G-blocks, tool bodies, notice lines), shared by the MCP server and the CLI's `--compact` |
 //!
@@ -58,6 +59,8 @@ pub mod error;
 pub mod fold;
 mod gitmode;
 pub mod ids;
+pub mod import;
+pub mod links;
 pub mod machine;
 pub mod notices;
 pub mod open;
@@ -82,6 +85,8 @@ pub use dto::{
 };
 pub use error::{BadFile, Error, ErrorCode, Result};
 pub use ids::Target;
+pub use import::{ImportRequest, ImportResult, TaskFile, parse_task};
+pub use links::{LinkScanRequest, LinkScanResult};
 pub use notices::{Notice, SessionState};
 pub use open::{Engine, InitOptions, InitReport, LockWaitFn, OpenOptions, Warning};
 pub use ops::{

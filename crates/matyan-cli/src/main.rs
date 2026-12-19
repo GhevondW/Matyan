@@ -6,6 +6,9 @@ mod cli;
 mod cmds;
 mod cmds_sync;
 mod human;
+mod import;
+mod link;
+mod markers;
 mod output;
 mod session;
 

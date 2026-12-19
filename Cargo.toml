@@ -35,8 +35,6 @@ getrandom = "0.4.4"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 # Command-line parsing for the matyan binary.
 clap = { version = "4.6.10", features = ["derive"] }
-# Error context in the binary.
-anyhow = "1.0.105"
 # The official Rust MCP SDK (stdio server).
 rmcp = { version = "3.16.0", default-features = false, features = ["server", "macros", "transport-io"] }
 # Async runtime required by rmcp.

@@ -490,9 +490,11 @@ impl Plan<'_> {
                 .and_then(|id| self.index.summary(&id).ok().flatten())
                 .is_some_and(|s| s.exists && !s.deleted)
         };
+        // The ticket being created (the source of the `extra` edges) is live too.
+        let fresh = |t: &str| t == from.as_str() || extra.iter().any(|(a, _)| a == t);
         let edges: Vec<(String, String)> = edges
             .into_iter()
-            .filter(|(a, b)| (live(a) || a == from.as_str()) && (live(b) || b == from.as_str()))
+            .filter(|(a, b)| (live(a) || fresh(a)) && (live(b) || fresh(b)))
             .collect();
         if from == to {
             return Err(Error::new(

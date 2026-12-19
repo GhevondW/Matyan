@@ -260,12 +260,6 @@ fn guards(g: &GuardArgs) -> Guards {
     }
 }
 
-fn not_implemented(name: &str, milestone: &str) -> Error {
-    Error::arg(format!(
-        "matyan {name} is not implemented yet (milestone {milestone})"
-    ))
-}
-
 pub fn run(ctx: &mut Ctx, cmd: &Command) -> Result<Output> {
     match cmd {
         Command::Init(a) => init(ctx, a),
@@ -297,8 +291,8 @@ pub fn run(ctx: &mut Ctx, cmd: &Command) -> Result<Output> {
         Command::Mcp(_) => Err(Error::internal(
             "matyan mcp runs outside the command dispatch",
         )),
-        Command::Import(_) => Err(not_implemented("import", "M5")),
-        Command::Link(_) => Err(not_implemented("link scan", "M4")),
+        Command::Import(a) => crate::import::run(ctx, a),
+        Command::Link(a) => crate::link::run(ctx, a),
     }
 }
 
@@ -1058,7 +1052,9 @@ fn resolve(ctx: &mut Ctx, a: &ResolveArgs) -> Result<Output> {
                 }
                 "desc" => {
                     let t = ctx.engine()?.ticket(&c.ticket)?;
-                    let edited = edit_text(&t.description, ".md")?;
+                    let text = crate::markers::conflict_text(ctx.engine()?, &c, &t.description)?;
+                    let edited = edit_text(&text, ".md")?;
+                    crate::markers::check_saved(&edited)?;
                     let req = UpdateRequest {
                         id: c.ticket.clone(),
                         description: Some(DescriptionEdit::Replace {

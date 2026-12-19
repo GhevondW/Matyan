@@ -58,6 +58,7 @@ mod error;
 mod exec;
 mod git;
 mod index;
+mod log;
 mod objects;
 mod oid;
 mod paths;
@@ -77,6 +78,7 @@ pub use git::{DEFAULT_LOCAL_TIMEOUT, DEFAULT_NETWORK_TIMEOUT, Git, GitBuilder};
 pub use index::{
     CommitOutcome, CommitRequest, IndexRecord, MergeOutcome, MergeRequest, ScratchIndex,
 };
+pub use log::{LogRevs, TrailerCommit, parse_trailer_log};
 pub use objects::{Blob, Blobs, DirMismatch, ObjectKind, TreeEntry};
 pub use oid::{ObjectFormat, ObjectId};
 pub use paths::{
