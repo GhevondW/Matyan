@@ -54,7 +54,8 @@ Unknown keys MUST be ignored and kept when a client rewrites the manifest.
 - Files under `ops/` are never modified, renamed or deleted. A git merge of two replicas therefore only ever adds files.
 - Names under `ops/` that begin with `.` are not changes. Writers use them for temporary files (`.<name>.tmp`); readers and validation ignore them, and they MUST NOT be committed.
 - Other names in the project directory are reserved for later versions (for example `snapshots/`). Version 1 writers never create them, and the version 1 validity gate refuses an incoming merge that adds them (section 10).
-- The root of the data branch or data repo holds a `.gitattributes` file containing exactly `* -text` and a line feed. It stops git from converting line endings, which would break the byte-exact change files.
+- The root of each project directory holds a `.gitattributes` file containing exactly `* -text` and a line feed (for `branch:` data the project directory is the branch root). It stops git from converting line endings, which would break the byte-exact change files.
+- An **op path** is a path with a directory segment equal to `ops`. Paths that are not op paths are not part of the format: Matyan never validates, reads or materializes them, and a merge keeps them as they are on the incoming side. A data repo created with a README, for example, works unchanged.
 
 ## 4. Change files
 
@@ -366,7 +367,7 @@ Validation is deterministic and doesn't depend on the clock. It looks only at th
 
 - A client MUST validate every change before it writes it, before it commits or pushes it, and before it merges incoming changes. Incoming data is checked before the merge, so a bad remote never touches local data.
 - A client MUST NOT open a project, for reading or writing, while any file under `ops/` is invalid or has a `v` it does not support. It reports every bad file and why (fail closed). `matyan doctor` shows the details.
-- An incoming merge is valid only if every path it changes is one of: the addition of a valid change file at `<project-dir>/ops/<YYYY-MM>/<name>.json`, for any project directory in the data repo; or the addition of the root `.gitattributes` with exactly the content of section 3. A modification, rename or deletion of any path, or the addition of any other file, makes it invalid as a whole. Unrelated histories (two replicas that both started the project before their first sync) are allowed under the same rule; a path present on both sides is identical, because change files are content-addressed.
+- An incoming merge is valid only if every change to an op path (section 3) is the addition of a valid change file at `<project-dir>/ops/<YYYY-MM>/<name>.json`, for any project directory in the data repo. A modification, rename or deletion of an op path, or the addition of any other file under an `ops` directory, makes the merge invalid as a whole. Changes to other paths are not validated; they are kept in the merge and never read. Unrelated histories (two replicas that both started the project before their first sync) are allowed under the same rule; a path present on both sides is identical, because change files are content-addressed.
 
 ## 11. Versioning and evolution
 

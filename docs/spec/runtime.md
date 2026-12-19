@@ -245,8 +245,10 @@ With plumbing:
   - Set `LC_ALL=C`, so stderr can be classified.
   - stdin is the null device.
 - **Non-interactive mode** applies when stdin is not a TTY, in the MCP server, in the TUI, or with `MATYAN_NONINTERACTIVE=1`. It sets `GIT_TERMINAL_PROMPT=0` and `GCM_INTERACTIVE=never`. Unless the user has set `GIT_SSH_COMMAND`, `GIT_SSH` or `core.sshCommand`, it also sets `GIT_SSH_COMMAND="ssh -o BatchMode=yes"`, because ssh asks for passphrases on `/dev/tty`, which an MCP server may still have. Credential helpers and ssh-agent keep working. The human CLI with a TTY lets git prompt.
-- **Timeouts:** network commands get `[sync] timeout_s` (120 s); local ones get 60 s. On a timeout the engine kills the child's whole process tree, so ssh and credential helpers die too: on Unix the child runs in its own process group (`process_group(0)`) and gets `SIGTERM`, then `SIGKILL` after 2 s; on Windows it runs in a job object that is terminated. The engine then releases any lock and reports `E_SYNC` (`git <cmd> timed out after 120 s`).
-- **Identity:** if `git config --get user.name` or `user.email` is empty and `GIT_COMMITTER_NAME` or `GIT_COMMITTER_EMAIL` is not set, add `-c user.name=matyan -c user.email=matyan@<machine>.invalid`. This avoids both "Please tell me who you are" (with `user.useConfigOnly`) and identities guessed from the host name.
+- **Timeouts:** network commands get `[sync] timeout_s` (120 s); local ones get 60 s. In non-interactive mode, on Unix the child runs in its own process group (`process_group(0)`) and gets `SIGTERM`, then `SIGKILL` after 2 s, so ssh and credential helpers die too (signalled with the `kill` utility, `kill -s TERM -- -<pgid>`, since the workspace forbids `unsafe`). In interactive mode the child stays in the terminal's foreground process group so git and ssh can prompt on `/dev/tty` (a background group that reads the terminal is stopped by `SIGTTIN`); a timeout then kills only git, and Ctrl-C reaches the whole tree. On Windows the child is killed. The engine then releases any lock and reports `E_SYNC` (`git <cmd> timed out after 120 s`).
+- **Identity:** for each of `user.name` and `user.email` that git config does not set, add `-c user.name=matyan` or `-c user.email=matyan@<machine>.invalid`. `GIT_AUTHOR_*` and `GIT_COMMITTER_*` still win, because git prefers them over config. This avoids both "Please tell me who you are" (with `user.useConfigOnly`) and identities guessed from the host name.
+- **Untrusted arguments:** remote names and URLs come after `--` (`git fetch -- <r> <refspec>`, `git clone --bare -- <url> <dir>`), and a remote name or URL starting with `-` is refused, because a manifest is untrusted input (`--upload-pack=...`).
+- **Scratch index:** commands with `GIT_INDEX_FILE` also get `-c core.splitIndex=false -c core.fsmonitor=false`, so a user's split index or fsmonitor never writes beside `<G>`.
 - **Object format.** The repo may use SHA-1 or SHA-256 (the human's own repo uses SHA-256). Matyan MUST:
   - accept object IDs of 40 or 64 hex characters, and never assume a length;
   - get the empty tree by running `git mktree </dev/null` in that repo, never a hard-coded ID;
@@ -278,7 +280,7 @@ An **op path** is any path in the data branch with a directory segment equal to 
 
 **P-reconcile** (make the data dir hold every op file of `B`):
 1. `tip` = `git rev-parse B`; `m` = the content of `materialized`, or the empty tree if it is absent. If `tip` = `m`, stop.
-2. `git diff --raw -z --no-renames --no-abbrev <m> <tip>`, keeping op paths only.
+2. `git diff-tree -r -z --raw --no-renames --no-abbrev <m> <tip>` (plumbing: porcelain `diff` reads user settings such as `diff.relative`), keeping op paths only.
 3. Only status `A` with mode `100644` or `100755` is accepted. Any `M`, `D` or `T`, a symlink (`120000`) or a gitlink (`160000`) blocks the project (`E_INVALID_DATA`, "data branch changed outside Matyan").
 4. Read the blobs with `git cat-file --batch`; it reads one ID per line and answers `<id> blob <size> LF <bytes> LF`. Validate each blob with its path.
 5. Write each file as in section 5, step 8. An identical existing file is skipped; a different one blocks the project.
@@ -286,10 +288,10 @@ An **op path** is any path in the data branch with a directory segment equal to 
 
 **P-gate** (judge incoming commit `R` against ours, `H`; requirement R2, D9):
 1. `bases` = `git merge-base --all H R`. If there are none (unrelated histories, such as two machines that each created the branch), use the empty tree.
-2. For each base: `git diff --raw -z --no-renames --no-abbrev <base> <R>`. One diff per base is used because the three-dot form `H...R` fails with "no merge base" for unrelated histories, and with several bases it silently uses one of them (lab-verified).
+2. For each base: `git diff-tree -r -z --raw --no-renames --no-abbrev <base> <R>`. One diff per base is used because the three-dot form `H...R` fails with "no merge base" for unrelated histories, and with several bases it silently uses one of them (lab-verified).
 3. On op paths only status `A` with mode `100644` or `100755` is allowed. Anything else rejects the whole merge, with the path and the reason (`modified`, `deleted`, `type changed`, `symlink`, `submodule`).
 4. Read every added blob (`cat-file --batch`) and validate it with its path (format.md section 4.3). An unsupported `v` rejects the merge with "remote has format version <v>; upgrade Matyan".
-5. Any change to a non-op path rejects the merge, except the addition of the root `.gitattributes` with exactly `* -text` and a line feed (format.md section 10).
+5. Non-op paths are not validated (format.md sections 3 and 10). They are listed in the report (at most 20) and kept by P-merge.
 6. A valid addition at a path that `H` already has is identical by construction (the name contains the content hash), so it is harmless.
 
 **P-merge:**
@@ -298,7 +300,7 @@ An **op path** is any path in the data branch with a directory segment equal to 
 3. If `git merge-base --is-ancestor H R`, then `new` = `R` (fast-forward). Otherwise build the union:
    1. `GIT_INDEX_FILE=X git read-tree H`.
    2. `update-index -z --add --index-info` with every gated addition.
-   3. The root `.gitattributes`, if it was added, goes in like a gated addition. No other non-op change reaches this step.
+   3. Non-op changes from the first base to `R` are applied the same way, theirs winning; a deletion is the record `0 <null id> TAB <path>`, where the null ID has the repository's hash length (40 or 64 zeros). Non-op paths are never materialized.
    4. `git write-tree`, then `new` = `git commit-tree <tree> -p H -p R -m "matyan: merge <remote>/<b>"`.
 
    The lab checked that this union equals `git merge-tree --write-tree H R` (git 2.38 or later, which is therefore not required).
@@ -318,7 +320,7 @@ Git modes run steps S0–S6 (D20). A sync is per data dir; in repo mode it cover
 - **S3.** Fetch, with no lock held. With no remote, go to S6 (`committed <n> changes; no remote configured`).
   1. Record `R_old` = `git rev-parse -q --verify refs/remotes/<r>/<b>`.
   2. Run `git fetch --quiet --no-tags --no-recurse-submodules --no-write-fetch-head <r> +refs/heads/<b>:refs/remotes/<r>/<b>`.
-     - **On failure:** run `git ls-remote --exit-code --heads <r> refs/heads/<b>`. Exit 2 means the remote has no branch yet; go to S5 with `H2` = tip and no `R`, and the push creates the branch. Otherwise classify git's stderr: `could not read Username`, `terminal prompts disabled`, `Authentication failed`, `Permission denied` or `Host key verification failed` mean `auth`; `Could not resolve host`, `Failed to connect`, `timed out` or `Network is unreachable` mean `offline`; anything else is `error`. Then report and stop with `E_SYNC`. The local commit is kept.
+     - **On failure:** run `git ls-remote --exit-code --heads <r> refs/heads/<b>`. Exit 2 means the remote has no branch yet; go to S5 with `H2` = tip and no `R`, and the push creates the branch. Otherwise classify git's stderr: `could not read Username`, `terminal prompts disabled`, `Authentication failed`, `Permission denied` or `Host key verification failed` mean `auth`; `Could not resolve host`, `Failed to connect`, `Connection refused`, `timed out` or `Network is unreachable` mean `offline`; anything else is `error`. Then report and stop with `E_SYNC`. The local commit is kept.
      - **On success:** write `last_fetch`, and set `R` = the tracking ref. If `R_old` exists and `git merge-base --is-ancestor R_old R` fails, the remote was rewritten: add the warning `remote_rewritten` and continue. The union merge puts back whatever the rewrite dropped.
 - **S4.** Under `write.lock`, run P-merge. If the gate fails, report the rejected files and stop with `E_REMOTE_INVALID` and the `sync_refused` notice; there is no push. Otherwise ingest the incoming files, and record new conflicts (`conflicts.seq` above the sync's starting `seq`) and claim changes (section 14). Run the duplicate-replica check (section 4). Set `H2` = tip, then release the lock.
 - **S5.** Push, with no lock held, unless `H2` = `R`: `git push --porcelain --no-verify --no-signed <r> <H2>:refs/heads/<b>`. The full ref name is needed; with a bare object ID as the source, git refuses a short destination. Parse the stdout line for `refs/heads/<b>`:
@@ -342,7 +344,7 @@ Changes written while the sync runs remain pending for the next sync. `sync` wit
 | `new_conflicts` | Conflict IDs first found during this sync. |
 | `claims_lost` | Local actors whose claims were overturned (section 14). |
 | `rejected` | `[{path, reason}]` from the gate. |
-| `warnings` | `remote_rewritten`, `clock_skew`, `duplicate_replica`, `pending_during_sync <n>` |
+| `warnings` | `remote_rewritten`, `clock_skew`, `ignored_paths`, `duplicate_replica`, `pending_during_sync <n>` |
 | `attempts`, `remote`, `branch`, `last_fetch`, `git_stderr` | `git_stderr` is the last 5 lines on failure. |
 
 ## 11. Status
@@ -381,7 +383,7 @@ Every value is cheap and can be read without a lock.
 3. If `B` doesn't contain `<p>/`, commit `<p>/.gitattributes`. Get its blob from `hash-object -w --no-filters --stdin`, then run P-commit's steps 3 and 7–10 (with no `B` yet, `read-tree --empty` and no `-p`).
 4. Run P-reconcile into `data/`, create `state/<project>/`, then write the manifest, `.gitignore` and the trust entry.
 
-Opening a repo-mode manifest on a new machine runs steps 1–2 and 4, without the manifest. The first open needs the network.
+Opening a repo-mode manifest on a new machine runs steps 1–2 and 4, without the manifest. The first open needs the network. If `B` does not exist when an incoming `R` arrives (the remote was empty at clone time and another machine pushed first), S4 runs the P-gate with `H` = the empty tree, then `git update-ref B <R> ""`, then P-reconcile.
 
 **Dir mode:** create `<p>/ops/`, write `<p>/.gitattributes`, create the state dir, write the manifest and `.gitignore`, and record trust.
 
