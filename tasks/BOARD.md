@@ -48,14 +48,14 @@ Index of every task. Update it whenever a task's title, status or milestone chan
 | [T-0042](T-0042-cli-output-init-create-show-list.md) | CLI output, init, trust, create, show and list | done | M1 |
 | [T-0043](T-0043-cli-update-comment-search-views-config.md) | CLI update, comment, search, views and config | done | M1 |
 | [T-0044](T-0044-m1-checkpoint.md) | M1 checkpoint with demo script | done | M1 |
-| [T-0045](T-0045-mcp-server-skeleton.md) | MCP server skeleton, actor identity and notices | todo | M2 |
-| [T-0046](T-0046-mcp-get-search.md) | MCP read tools get and search | todo | M2 |
-| [T-0047](T-0047-mcp-create-update-comment.md) | MCP write tools create, update and comment | todo | M2 |
-| [T-0048](T-0048-mcp-next-claim-release-sync.md) | MCP next, claim, release and sync tools with engine claims | todo | M2 |
-| [T-0049](T-0049-mcp-handoff-resume-ask-human.md) | MCP handoff, resume and ask_human tools | todo | M2 |
-| [T-0050](T-0050-mcp-token-budgets.md) | MCP response token budgets | todo | M2 |
-| [T-0051](T-0051-many-agents-concurrency-tests.md) | Many agents on one machine concurrency tests | todo | M2 |
-| [T-0052](T-0052-m2-checkpoint.md) | M2 checkpoint with demo script | todo | M2 |
+| [T-0045](T-0045-mcp-server-skeleton.md) | MCP server skeleton, actor identity and notices | done | M2 |
+| [T-0046](T-0046-mcp-get-search.md) | MCP read tools get and search | done | M2 |
+| [T-0047](T-0047-mcp-create-update-comment.md) | MCP write tools create, update and comment | done | M2 |
+| [T-0048](T-0048-mcp-next-claim-release-sync.md) | MCP next, claim, release and sync tools with engine claims | done | M2 |
+| [T-0049](T-0049-mcp-handoff-resume-ask-human.md) | MCP handoff, resume and ask_human tools | done | M2 |
+| [T-0050](T-0050-mcp-token-budgets.md) | MCP response token budgets | done | M2 |
+| [T-0051](T-0051-many-agents-concurrency-tests.md) | Many agents on one machine concurrency tests | done | M2 |
+| [T-0052](T-0052-m2-checkpoint.md) | M2 checkpoint with demo script | done | M2 |
 | [T-0053](T-0053-git-commit-fetch-inspect-merge.md) | Git plumbing commit, fetch and union merge | in_progress | M3 |
 | [T-0054](T-0054-git-push-status-clone.md) | Git push, unpushed status and bare data-repo clone | in_progress | M3 |
 | [T-0055](T-0055-engine-sync-validity-gate.md) | Engine sync procedure with the validity gate | todo | M3 |
@@ -75,7 +75,8 @@ Index of every task. Update it whenever a task's title, status or milestone chan
 | [T-0069](T-0069-import-tasks-markdown.md) | Import of tasks Markdown files | todo | M5 |
 | [T-0070](T-0070-matyan-tracks-itself.md) | Switch Matyan to track itself | todo | M5 |
 | [T-0071](T-0071-m5-checkpoint.md) | M5 checkpoint with demo script | todo | M5 |
-| [T-0072](T-0072-tui-shell-status-bar-sync.md) | TUI app shell, status bar and sync key | todo | M6 |
-| [T-0073](T-0073-tui-board-and-detail.md) | TUI board and ticket detail | todo | M6 |
-| [T-0074](T-0074-tui-inbox-and-conflict-review.md) | TUI inbox and conflict review | todo | M6 |
-| [T-0075](T-0075-m6-checkpoint.md) | M6 checkpoint with demo script | todo | M6 |
+| [T-0072](T-0072-tui-shell-status-bar-sync.md) | TUI app shell, status bar and sync key | done | M6 |
+| [T-0073](T-0073-tui-board-and-detail.md) | TUI board and ticket detail | done | M6 |
+| [T-0074](T-0074-tui-inbox-and-conflict-review.md) | TUI inbox and conflict review | done | M6 |
+| [T-0075](T-0075-m6-checkpoint.md) | M6 checkpoint with demo script | done | M6 |
+| [T-0076](T-0076-integration-polish.md) | Integration polish after the M2, M3 and M6 merges | todo | M4 |
