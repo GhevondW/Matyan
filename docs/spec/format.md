@@ -406,7 +406,7 @@ Views are local, never committed, and regenerated after every write. They live i
   ```
 
 - `INDEX.md`: a table of every ticket: ID, title, status, priority and claim.
-- **Editable by hand:** `title`, `status`, `priority`, `assignee`, `type`, `labels`, `deps`, `links` and the Description section. Everything else is read-only; edits there are ignored with a warning.
+- **Editable by hand:** `title`, `status`, `priority`, `assignee`, `type`, `labels`, `deps`, `links` and the Description section, which ends at the last `## Notes` line. Everything else is read-only; edits there are ignored with a warning.
 - **Detecting hand edits:**
   - `.matyan/views/.generated.json` maps each ticket to the SHA-256 of the file as generated, the description `head` at that time, and the generated value of every editable field.
   - Before each command, a client compares every view with its recorded hash.

@@ -82,7 +82,7 @@ Ticket text written by other people or machines is shown whether or not the proj
 
 ### 3.4 Claims
 
-The lease is the call's `lease_s`, or the project's `lease_s` (default 1800 seconds). "Held" below is the fold's holder (format.md section 8.6); "right now" means its lease has not run out.
+The lease is the call's `lease_s`, or the project's `lease_s` (default 1800 seconds). "Held" below is the fold's holder (format.md section 8.6); "right now" means its lease has not run out by the local rule of format.md section 8.6. When the holder's lease has run out locally, the claim is written with `takeover: true`, so the fold lets it win even if the old lease still runs in HLC time.
 
 | Holder | `claim` | `claim` with `takeover` | `release` | `release` with `force` |
 |---|---|---|---|---|
@@ -135,6 +135,7 @@ Conflicts are resolved through `update` (section 5.7) with `resolve` (conflict I
 - `keep` accepts the merged state as it is now ("set the conflict aside and store things as they are", requirement R1). `dismiss` has the same effect and records that the conflict was not a real problem.
 - A resolution on a conflict that is already resolved is skipped and reported (`cf-... already resolved by <actor>`); it is not an error, because two agents may race.
 - When `choice` is `ours`, `theirs` or `pick`, the same call MUST NOT also set the conflict's field (`E_ARG`).
+- A call that deletes the ticket (`deleted: true`) satisfies `edit` for a conflict of any kind.
 
 ### 3.8 View edits
 

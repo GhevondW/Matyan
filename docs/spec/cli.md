@@ -142,6 +142,8 @@ The codes are those of mcp.md section 6, plus two that only the CLI uses: `E_EXI
  "resolved":[{"conflict":"cf-81d0c4a9e2b7","choice":"keep","skipped":false}],"new_conflicts":[],"rev":"2026-12-20T09:14:30.008Z/0"}
 ```
 
+`new_conflicts` is a list of Conflict objects (the shape of `conflicts --json`).
+
 `change` is `null` when nothing needed writing. `items` uses the item forms of the `changed` notice (mcp.md section 4.5). `rev` is the ticket's revision after the write.
 
 **Sync:** the sync report of runtime.md section 10: `{"status": "ok"|"committed_only"|"offline"|"auth"|"rejected"|"push_failed"|"push_refused"|"error", "committed": <n>, "received": <n>, "pushed": <n>, "received_tickets": [<id>], "new_conflicts": [Conflict], "claims_lost": [{"ticket": ..., "actor": ..., "winner": ...}], "rejected": [{"path": ..., "reason": ...}], "warnings": [...], "attempts": <n>, "remote": <name or null>, "branch": <name or null>, "last_fetch": <RFC 3339 or null>, "git_stderr": <string or null>}`.

@@ -39,7 +39,7 @@ Nothing in this section is ever committed. **Terms:** the *data dir* holds the p
 `<G>` is `git rev-parse --path-format=absolute --git-common-dir`, run in the manifest's directory. `<h>` is the first 12 hex characters of SHA-256 over the URL exactly as written in the manifest, so two spellings of one URL get two clones; that works, but costs space. In repo mode one data dir and one lock dir serve every project of that data repo on this machine.
 
 - **Lock dir:** `write.lock`, `sync.lock`, and their `*.owner` records (section 8); `data.index`, the private git index (section 9.4); `materialized`, the commit whose files are in the data dir; `last_fetch` (section 11).
-- **State dir:** `index.sqlite` with its `-wal` and `-shm` files (section 7); `replica.json` (section 4); `sessions/<first 12 hex of SHA-256 of the actor ID>.json` for CLI agents with `MATYAN_SESSION`: the session's delivered notices, touched tickets, asks, description bases and model (cli.md section 7), written under `write.lock` and deleted after 30 days unused.
+- **State dir:** `index.sqlite` with its `-wal` and `-shm` files (section 7); `replica.json` (section 4); `sessions/<first 12 hex of SHA-256 of the actor ID>.json` for CLI agents with `MATYAN_SESSION`: the session's delivered notices, touched tickets, asks, description bases and model (cli.md section 7), written atomically (one session per process) and deleted after 30 days unused.
 - **Per worktree:** `<manifest dir>/.matyan/` holds `.gitignore` containing `*`, `views/` and `views.lock` (section 15).
 - **Global** `$MATYAN_HOME`, by default `~/.matyan` (`%USERPROFILE%\.matyan` on Windows): `config.toml`, `trusted.toml` (section 13), `repos/`, `logs/`.
 
@@ -72,7 +72,7 @@ timeout_s = 30       # write lock wait
 2. Otherwise walk up from the current directory to the filesystem root. The first directory that holds a regular file `.matyan.toml` wins. None: `E_NO_PROJECT`.
 3. Parse and check the manifest (format.md section 2). A `matyan` above 1 is refused.
 4. Resolve the data location (section 2). In branch mode, `git rev-parse` must succeed in the manifest's directory; otherwise the error says the manifest needs a git repo.
-5. Check that the index belongs to this manifest: `meta.project` and `meta.location` (section 7) must equal the manifest's project and location key (section 13). On a mismatch, fail and name both. The cause is usually two manifests in one repo naming different branches; v1 supports one data branch per repository. `matyan doctor --rebuild` re-binds after a deliberate rename.
+5. Check that the index belongs to this manifest: `meta.project` and `meta.location` (section 7) must equal the manifest's project and location key (section 13). On a mismatch, fail and name both, unless `replica.json` shows that the state dir itself was copied or moved (section 4, step 2) and the project ID matches: then re-bind the index to the new location and warn. The cause is usually two manifests in one repo naming different branches; v1 supports one data branch per repository. `matyan doctor --rebuild` re-binds after a deliberate rename.
 
 **Worktrees (open question 9).** Every worktree of a code repo checks out its own `.matyan.toml`, and `git rev-parse --git-common-dir` gives the same `<G>` in all of them (lab-verified). So every agent, in any worktree, uses the same data dir, the same index and the same locks. Claims and writes are visible across worktrees on the next call. Views are per worktree, under each worktree's `.matyan/views/`. A worktree whose branch predates the manifest finds no manifest; set `MATYAN_MANIFEST` there. Walk-up from inside `<G>/matyan/data` reaches the main worktree's manifest, because `<G>` lies inside the main worktree.
 
@@ -80,7 +80,7 @@ timeout_s = 30       # write lock wait
 
 `replica.json` in the state dir: `{"id":"k3m9x2q7pa","path":"<canonical absolute state dir>","created":"<RFC 3339 UTC>"}`. The ID is 10 random characters from `0123456789abcdefghjkmnpqrstvwxyz` (OS randomness), which matches format.md `^[0-9a-z]{4,32}$`.
 
-1. On open, under the write lock, read `replica.json`. If it is missing or unreadable, create a new ID.
+1. Reads use `replica.json` if it exists and matches (step 2). It is created or replaced under the write lock, at the first write that needs it. If it is missing or unreadable then, create a new ID.
 2. Canonicalize the state dir path: resolve symlinks, use an absolute path, and on Windows drop the `\\?\` prefix. If it differs from `path`, the state dir was copied or moved (a copied repo, a restored backup at another path, a container mount): create a new ID. The old ID's changes remain and from now on count as another replica's.
 3. Write the file atomically (temp file, fsync, rename).
 4. **Duplicate detection:** if a merge (section 10, step S4) brings an incoming change whose `replica` is this replica's own ID, two state dirs share the ID; this happens when a copy keeps the same path, as with migrating a home directory to a new machine. The engine creates a new ID before the next write and warns. Convergence never depends on replica IDs being unique. A duplicate only weakens conflict detection, because the two writers' `seen` claims overlap.
@@ -115,7 +115,7 @@ A write is one change (1 to 1000 ops) from one request.
 A read never takes the write lock unless the directory holds something new.
 
 1. Read `meta.epoch` and `meta.seq`. A new epoch means another process rebuilt the index: drop the in-memory caches and re-check that the open database file is still the file at its path (compare file identity); if not, reopen it.
-2. Stat `ops/` and every `ops/<YYYY-MM>/`. List a directory again only if its mtime differs from `dirs.mtime_ns`, or if it is less than 2 seconds older than `dirs.listed_at_ms` (the "racy" rule, as in git's index). A new month directory changes the mtime of `ops/`.
+2. Stat `ops/` and every `ops/<YYYY-MM>/`. List a directory again only if its mtime differs from `dirs.mtime_ns`, or if it is less than 2 seconds older than `dirs.listed_at_ms` (the "racy" rule, as in git's index). A new month directory changes the mtime of `ops/`. Recording a listing in `dirs` is an SQLite write: it happens only when `write.lock` is free on one try; otherwise the directory is simply listed again next time.
 3. In each listed directory:
    - names starting with `.` are temp files, removed only under the lock (step 4);
    - names already in `changes.path` are skipped;

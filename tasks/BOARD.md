@@ -40,14 +40,14 @@ Index of every task. Update it whenever a task's title, status or milestone chan
 | [T-0034](T-0034-index-schema-ingest-refold.md) | SQLite index schema, ingest and per-ticket refold | done | M1 |
 | [T-0035](T-0035-index-queries.md) | Index queries for list, get, next, inbox and conflicts | done | M1 |
 | [T-0036](T-0036-search-and-rebuild.md) | Full-text search and index rebuild | done | M1 |
-| [T-0037](T-0037-engine-open-init-refresh.md) | Engine open, init and refresh | todo | M1 |
-| [T-0038](T-0038-engine-write-path.md) | Engine change builder and write operations | todo | M1 |
-| [T-0039](T-0039-engine-read-api.md) | Engine read API and output shapes | todo | M1 |
-| [T-0040](T-0040-generated-views.md) | Generated Markdown views | todo | M1 |
-| [T-0041](T-0041-hand-edited-views.md) | Hand-edited views turned into changes | todo | M1 |
-| [T-0042](T-0042-cli-output-init-create-show-list.md) | CLI output, init, trust, create, show and list | todo | M1 |
-| [T-0043](T-0043-cli-update-comment-search-views-config.md) | CLI update, comment, search, views and config | todo | M1 |
-| [T-0044](T-0044-m1-checkpoint.md) | M1 checkpoint with demo script | todo | M1 |
+| [T-0037](T-0037-engine-open-init-refresh.md) | Engine open, init and refresh | done | M1 |
+| [T-0038](T-0038-engine-write-path.md) | Engine change builder and write operations | done | M1 |
+| [T-0039](T-0039-engine-read-api.md) | Engine read API and output shapes | done | M1 |
+| [T-0040](T-0040-generated-views.md) | Generated Markdown views | done | M1 |
+| [T-0041](T-0041-hand-edited-views.md) | Hand-edited views turned into changes | done | M1 |
+| [T-0042](T-0042-cli-output-init-create-show-list.md) | CLI output, init, trust, create, show and list | done | M1 |
+| [T-0043](T-0043-cli-update-comment-search-views-config.md) | CLI update, comment, search, views and config | done | M1 |
+| [T-0044](T-0044-m1-checkpoint.md) | M1 checkpoint with demo script | done | M1 |
 | [T-0045](T-0045-mcp-server-skeleton.md) | MCP server skeleton, actor identity and notices | todo | M2 |
 | [T-0046](T-0046-mcp-get-search.md) | MCP read tools get and search | todo | M2 |
 | [T-0047](T-0047-mcp-create-update-comment.md) | MCP write tools create, update and comment | todo | M2 |

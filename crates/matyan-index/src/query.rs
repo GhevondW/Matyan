@@ -148,8 +148,8 @@ pub struct ListQuery {
     /// "Now" for [`ListQuery::claim`], in milliseconds since the Unix epoch.
     pub now_ms: u64,
     pub lease_rule: LeaseRule,
-    /// Only tickets each of whose dependencies is deleted or in category `done`. A dependency
-    /// on a ticket the index does not know blocks.
+    /// Only tickets each of whose dependencies is deleted or in category `done` or `cancelled`
+    /// (format.md 8.9). A dependency on a ticket the index does not know blocks.
     pub deps_done: bool,
     /// Only tickets with at least one unresolved conflict.
     pub with_open_conflicts: bool,
@@ -399,7 +399,7 @@ impl Index {
             f.add(
                 "NOT EXISTS (SELECT 1 FROM ticket_sets s LEFT JOIN tickets d ON d.id = s.value \
                  WHERE s.ticket = t.id AND s.field = 'deps' \
-                 AND (d.id IS NULL OR (d.deleted = 0 AND d.category <> 'done')))",
+                 AND (d.id IS NULL OR (d.deleted = 0 AND d.category NOT IN ('done', 'cancelled'))))",
                 [],
             );
         }
