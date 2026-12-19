@@ -19,7 +19,7 @@ Don't edit the JSON files by hand: change a scenario in `tools/refimpl/scenarios
 | `hlc/` | `parse.json`, `invalid.json`, `format-invalid.json`, `order.json`, `generate.json` | HLC text form, range, order and generation (section 5) |
 | `change-id/` | `change-id.json`, `conflict-id.json` | Change IDs and paths (4.3, 3); conflict and cycle IDs (8.7, 8.9) |
 | `validation/` | `valid.json`, `invalid.json`, `ignored.json` | The validity of one file under `ops/`, with reason codes (4.3, 7, 10) |
-| `merge3/` | `merge3.json` | The line-based 3-way merge (8.5) |
+| `merge3/` | `merge3.json`, `cost-bound.json` | The line-based 3-way merge and its cost bound (8.5) |
 | `fold/` | one file per scenario | The fold (section 8), from simulated multi-replica histories |
 | `query/` | one file per scenario | `next`, the inbox and cycle conflicts at a given `now_ms` (8.9, 9) |
 
@@ -90,7 +90,8 @@ Checks run in this order; the first failure wins. The codes are those of the Rus
 
 ## `merge3/`
 
-`{name, base, ours, theirs, result, overlap}`: `merge3(base, ours, theirs)` of section 8.5 returns `(result, overlap)`.
+- `merge3.json`: `{name, base, ours, theirs, result, overlap}`: `merge3(base, ours, theirs)` of section 8.5 returns `(result, overlap)`.
+- `cost-bound.json`: the same fields, plus `lines` (the line counts of base, ours and theirs, for reference), for texts at and over the cost bound of section 8.5 (`len(O) × max(len(A), len(B))` > 16,777,216). The texts have about 4,100 lines, so each text field is a list of segments, concatenated: a segment is either a string, or `{"seq": [a, b]}`, which stands for the lines `"a\n"`, `"a+1\n"`, …, `"b-1\n"` (the numbers in decimal). Expand the segments before calling merge3. The last case sits exactly at the bound (4,096 × 4,096) and must run the full algorithm.
 
 ## `fold/`
 
@@ -150,15 +151,11 @@ Ask       = {"question", "options": [...] ([] when absent), "ticket": <ticket ID
 
 The changes are loaded and validated as in `fold/`; each query runs on the folded state.
 
-- `next`: the ready tickets of section 8.9 for `actor` at `now_ms`, in order.
+- `next`: the ready tickets of section 8.9 for `actor` at `now_ms`, in order. A dependency is satisfied when it names an existing ticket that is deleted or in category `done` or `cancelled`.
 - `inbox`: `asks` are unanswered ask op IDs in total order; `conflicts` are unresolved conflict IDs except kind `claim`, cycle conflicts included, sorted by bytes; `review` are ticket IDs in status category `review`, sorted by bytes.
 - `cycles`: the cycle conflicts, sorted by `id`.
 
-## Readings the vectors encode
+## Notes
 
-The vectors follow `format.md` and, where the text is silent or was ambiguous, these readings (each is reported to the spec owner with proposed text):
-
-- **Description versions (8.5).** The base text of a `desc` op is the version text of its `base` change B, which is the description text of the fold of B together with every change B saw; it is `""` when `base` is null, names no change in the set with a desc op on this ticket, or names a change the op's change didn't see. Every `desc` is applied as `merge3(base text, current text, new text)`; when the current text equals the base text this is the fast-forward. (`fold/desc-merged-head-then-edit.json`, `fold/desc-same-replica-stale-base.json`.)
-- **Validity.** A `seen` value must be less than the change's own `hlc`; `set` may not name `labels`, `deps` or `links`, and `add`/`remove` may not name the six well-known LWW fields; `answer` and `config` may not have a `ticket` key; the well-known config keys have the value shapes of section 9, or `null`; nesting depth is at most 64; extra set fields take any string, including `""`.
-- **Fold.** A `resolve` op resolves only conflicts of the ticket it names. Explicit resolution wins over implicit resolution, whichever comes first.
-- **Queries.** A ticket without a status has `default_status`; a config value of `null` means the default; a ticket without a priority sorts after priority 4; `created` order is the total order of the first `create` op (so tickets created in one change keep their array order); a dependency on a ticket that doesn't exist blocks; `cancelled` dependencies block (only `done` and deleted ones don't); the inbox lists conflicts of tickets that exist, deleted or not, and review tickets that are not deleted; there is one cycle conflict per strongly connected component of the dependency graph of existing, non-deleted tickets with two or more members, or a self-dependency.
+- `format.md` states every rule the vectors depend on. Earlier drafts left some of them open, and the vectors were used to settle them: the description version text (8.5), the `seen` validity rules (6), the nesting limit (4.1), the field-kind and project-op rules and config value shapes (7), claim step 1 (8.6), resolution scope and precedence (8.7), answers to unknown asks (8.8), and the ordering, dependency, inbox and cycle rules of `next` (8.9).
+- **Known limitation, deferred:** the base of a `desc` op is one change ID. When the writer's view had merged in a concurrent edit c that the base change didn't see, the base text lacks c: editing c's lines then gives a spurious overlap (the later edit wins and the loser is kept as a revision note, so nothing is lost), and a concurrent deletion of one of c's lines by a third writer can be undone. The exact rule would make `base` the list of the `desc` changes the writer had seen that no other seen `desc` change saw (like the parents of a merge commit), with the base text the fold over all of them and everything they saw. That is not in version 1, and no vector depends on it.

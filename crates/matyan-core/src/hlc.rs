@@ -21,9 +21,49 @@ pub struct Hlc {
 #[error("invalid HLC {0:?}")]
 pub struct HlcParseError(pub String);
 
+/// An HLC whose wall time or counter is out of range (format.md section 5).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("HLC out of range: wall {wall_ms} ms, counter {counter}")]
+pub struct HlcRangeError {
+    pub wall_ms: i128,
+    pub counter: i128,
+}
+
 impl Hlc {
     pub const fn new(wall_ms: u64, counter: u32) -> Self {
         Self { wall_ms, counter }
+    }
+
+    /// Builds an HLC, checking the ranges of section 5: `wall_ms` from 0 (1970-01-01) to
+    /// [`MAX_WALL_MS`] (9999-12-31), `counter` from 0 to 2^32 − 1.
+    pub fn checked(wall_ms: i64, counter: i64) -> Result<Self, HlcRangeError> {
+        let err = || HlcRangeError {
+            wall_ms: wall_ms.into(),
+            counter: counter.into(),
+        };
+        let wall = u64::try_from(wall_ms).map_err(|_| err())?;
+        let counter = u32::try_from(counter).map_err(|_| err())?;
+        let h = Hlc::new(wall, counter);
+        if h.is_valid() { Ok(h) } else { Err(err()) }
+    }
+
+    /// Whether the wall time is in range (the counter always is).
+    pub const fn is_valid(&self) -> bool {
+        self.wall_ms <= MAX_WALL_MS
+    }
+
+    /// [`Hlc::next`], failing instead of leaving the range of section 5 (a clock after
+    /// 9999-12-31, or the very last HLC).
+    pub fn generate(last: Option<Hlc>, now_ms: u64) -> Result<Hlc, HlcRangeError> {
+        let h = Hlc::next(last, now_ms);
+        if h.is_valid() {
+            Ok(h)
+        } else {
+            Err(HlcRangeError {
+                wall_ms: h.wall_ms.into(),
+                counter: h.counter.into(),
+            })
+        }
     }
 
     /// The generation rule: the next HLC for a replica whose greatest known HLC is `last`, when
@@ -291,6 +331,18 @@ mod tests {
             Hlc::next(Some(Hlc::new(200, u32::MAX)), 100),
             Hlc::new(201, 0)
         );
+    }
+
+    #[test]
+    fn checked_construction_and_generation() {
+        assert_eq!(Hlc::checked(0, 0), Ok(Hlc::new(0, 0)));
+        assert!(Hlc::checked(-1, 0).is_err());
+        assert!(Hlc::checked(0, -1).is_err());
+        assert!(Hlc::checked(0, 1 << 32).is_err());
+        assert!(Hlc::checked(MAX_WALL_MS as i64 + 1, 0).is_err());
+        assert!(Hlc::generate(Some(Hlc::new(MAX_WALL_MS, u32::MAX)), 0).is_err());
+        assert!(Hlc::generate(None, MAX_WALL_MS + 1).is_err());
+        assert_eq!(Hlc::generate(None, 5), Ok(Hlc::new(5, 0)));
     }
 
     #[test]
