@@ -35,7 +35,7 @@ data = "branch:matyan-data"   # where the data lives
 Data locations, all using the same project directory format (section 3):
 
 - `branch:<name>`: an orphan branch of the repo that contains the manifest. Its tree root is the project directory. `<name>` is a valid git branch name; the default is `matyan-data`.
-- `repo:<git-url>#<path>`: the directory `<path>` inside a separate data repo, which may hold many projects. `<path>` is relative, uses `/`, and has no `..` segment; it may be `.`.
+- `repo:<git-url>#<path>`: the directory `<path>` inside a separate data repo, which may hold many projects. The URL is everything before the last `#`. `<path>` is relative, uses `/`, and contains no `#` and no `..` segment; it may be `.`.
 - `dir:<path>`: a plain directory, relative to the directory of the manifest. No sync. Meant for tests and purely local use.
 
 Unknown keys MUST be ignored and kept when a client rewrites the manifest.
@@ -52,7 +52,9 @@ Unknown keys MUST be ignored and kept when a client rewrites the manifest.
 - All changes live under `ops/<YYYY-MM>/`, where the month comes from the change's HLC wall time in UTC.
 - A change's file name is `<YYYYMMDD>T<HHMMSSmmm>Z-<counter>-<id>.json`: the change's HLC (wall time in UTC, then the counter in decimal) and its change ID (section 4.3). Only the `<id>` part is authoritative. The rest is for humans and for listing order.
 - Files under `ops/` are never modified, renamed or deleted. A git merge of two replicas therefore only ever adds files.
-- Other names in the project directory are reserved (for example `snapshots/` for a later version). Version 1 readers ignore them.
+- Names under `ops/` that begin with `.` are not changes. Writers use them for temporary files (`.<name>.tmp`); readers and validation ignore them, and they MUST NOT be committed.
+- Other names in the project directory are reserved for later versions (for example `snapshots/`). Version 1 writers never create them, and the version 1 validity gate refuses an incoming merge that adds them (section 10).
+- The root of the data branch or data repo holds a `.gitattributes` file containing exactly `* -text` and a line feed. It stops git from converting line endings, which would break the byte-exact change files.
 
 ## 4. Change files
 
@@ -103,7 +105,7 @@ Unknown keys, in the change object or inside `actor`, MUST be kept and ignored b
 - A change file is **valid** only if all of these hold:
   - its bytes are exactly `canonical(parse(bytes)) + "\n"`;
   - the `<id>` in its name equals the change ID;
-  - it is at `ops/<YYYY-MM>/`, with the month and the name's timestamp matching its `hlc`;
+  - it is at `ops/<YYYY-MM>/`, and the month, the name's timestamp and the name's counter all match its `hlc`;
   - the change object follows sections 4.2 and 7.
 
 ## 5. Hybrid logical clock (HLC)
@@ -294,7 +296,7 @@ The **conflict ID** is `cf-` followed by the first 12 hex characters of SHA-256 
 
 The other kinds, besides `field`, `desc` and `claim` above:
 
-- **`delete`:** for every `set deleted = true` op d, every other change with an op on the same ticket that is concurrent with d's change is a candidate. Ops that set `deleted` themselves don't count. There is one conflict per such d that has at least one concurrent change. Each concurrent change is listed once, by its first op on the ticket. d comes first, then the others in total order.
+- **`delete`:** for every `set deleted = true` op d, every other change with an op on the same ticket that is concurrent with d's change is a candidate. Ops that set `deleted` themselves don't count. There is one conflict per such d that has at least one concurrent change. Its candidates are d and each concurrent change, listed once by its first op on the ticket, all in total order. Its `result` is d.
 - **`create`:** two `create` ops for one ticket in concurrent changes: an ID collision. Candidates: all `create` ops for that ticket.
 
 A conflict is **resolved** in either of two ways:
@@ -320,7 +322,7 @@ These rules depend only on the set of changes, so every replica finds the same c
 ### 8.9 Derived at query time (not part of the fold)
 
 - **`updated`:** the HLC of the last change that touched the ticket.
-- **Conflict `cycle`:** a cycle in the `deps` of tickets that are not deleted. Its ID is `cf-` plus a hash of the sorted member IDs. It is never stored; it is resolved once the cycle is gone.
+- **Conflict `cycle`:** a cycle in the `deps` of tickets that are not deleted. Its ID is `cf-` followed by the first 12 hex characters of SHA-256 over the canonical JSON of `["cycle", [member ticket IDs, sorted by byte value]]`. It is never stored; it is resolved once the cycle is gone.
 - **Ready work (`next`):** tickets that meet all of these:
   - not deleted;
   - status category `todo`;
@@ -349,7 +351,7 @@ Validation is deterministic and doesn't depend on the clock. It looks only at th
 
 - A client MUST validate every change before it writes it, before it commits or pushes it, and before it merges incoming changes. Incoming data is checked before the merge, so a bad remote never touches local data.
 - A client MUST NOT open a project, for reading or writing, while any file under `ops/` is invalid or has a `v` it does not support. It reports every bad file and why (fail closed). `matyan doctor` shows the details.
-- An incoming merge that would modify, rename or delete any file under `ops/` is invalid as a whole.
+- An incoming merge is valid only if every path it changes is one of: the addition of a valid change file at `<project-dir>/ops/<YYYY-MM>/<name>.json`, for any project directory in the data repo; or the addition of the root `.gitattributes` with exactly the content of section 3. A modification, rename or deletion of any path, or the addition of any other file, makes it invalid as a whole. Unrelated histories (two replicas that both started the project before their first sync) are allowed under the same rule; a path present on both sides is identical, because change files are content-addressed.
 
 ## 11. Versioning and evolution
 
@@ -390,9 +392,11 @@ Views are local, never committed, and regenerated after every write. They live i
 - `INDEX.md`: a table of every ticket: ID, title, status, priority and claim.
 - **Editable by hand:** `title`, `status`, `priority`, `assignee`, `type`, `labels`, `deps`, `links` and the Description section. Everything else is read-only; edits there are ignored with a warning.
 - **Detecting hand edits:**
-  - `.matyan/views/.generated.json` maps each ticket to the SHA-256 of the file as generated, and to the description `head` at that time.
+  - `.matyan/views/.generated.json` maps each ticket to the SHA-256 of the file as generated, the description `head` at that time, and the generated value of every editable field.
   - Before each command, a client compares every view with its recorded hash.
-  - For each view that changed, it writes one change. It writes `set` for changed scalars, `add`/`remove` for set differences, and `desc` with `base` = the recorded head. A view edit that races a state change is therefore merged like any other concurrent edit.
+  - For each view that changed, it compares the file with the recorded values and writes one change. It writes `set` for changed scalars, `add`/`remove` for set differences, and `desc` with `base` = the recorded head, so a description edit merges like any other concurrent edit.
+  - If a scalar field the human changed has also changed in the state since the view was generated, the client MUST NOT write that field. It reports the field and regenerates the view.
+  - A deleted view is regenerated; deleting a view never deletes a ticket. A view that cannot be parsed is reported on every command and is not overwritten until it parses again.
 
 ## 13. Size, compaction and snapshots
 
