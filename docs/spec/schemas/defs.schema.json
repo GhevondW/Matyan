@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Matyan data format v1: shared definitions (format.md sections 5-7)",
+  "$defs": {
+    "name": {
+      "description": "format.md 7: a name (field, note kind, link kind, status, type, config key segment).",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "configKey": {
+      "description": "format.md 7: names joined by '.'.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,31}(\\.[a-z][a-z0-9_]{0,31})*$"
+    },
+    "ticketId": {
+      "description": "format.md 7: <prefix>-<4 to 12 Crockford base32 characters>.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]{0,7}-[0-9a-hjkmnp-tv-z]{4,12}$"
+    },
+    "replicaId": {
+      "type": "string",
+      "pattern": "^[0-9a-z]{4,32}$"
+    },
+    "changeId": {
+      "description": "format.md 4.3: 32 lowercase hex characters.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "opId": {
+      "description": "format.md 6: <change ID>/<index>, index 0 to 999.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}/(0|[1-9][0-9]{0,2})$"
+    },
+    "conflictId": {
+      "type": "string",
+      "pattern": "^cf-[0-9a-f]{12}$"
+    },
+    "hlc": {
+      "description": "format.md 5: YYYY-MM-DDTHH:MM:SS.mmmZ/<counter>. The pattern cannot check calendar dates (2026-02-30) or counter <= 4294967295.",
+      "type": "string",
+      "pattern": "^(19[7-9][0-9]|[2-9][0-9]{3})-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\\.[0-9]{3}Z/(0|[1-9][0-9]{0,9})$"
+    },
+    "actorText": {
+      "description": "format.md 4.2: 1-64 characters, no '/', '#' or control characters (Unicode Cc).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[^/#\\u0000-\\u001f\\u007f-\\u009f]+$"
+    },
+    "title": {
+      "description": "format.md 7: 1-200 characters, no LF or CR.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^[^\\n\\r]+$"
+    },
+    "label": {
+      "description": "format.md 7: 1-64 characters, no Unicode White_Space and no ','.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[^,\\u0009-\\u000d\\u0020\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]+$"
+    },
+    "link": {
+      "description": "format.md 7: <kind>:<target>, kind a name, target 1-200 characters without whitespace. The {1,200} counts code points (ECMA-262 'u' flag semantics).",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,31}:[^\\u0009-\\u000d\\u0020\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]{1,200}$"
+    },
+    "statusName": {
+      "$ref": "#/$defs/name"
+    },
+    "category": {
+      "enum": [
+        "todo",
+        "active",
+        "blocked",
+        "review",
+        "done",
+        "cancelled"
+      ]
+    }
+  }
+}

@@ -1,0 +1,148 @@
+{
+ "cases": [
+  {
+   "input": "{}",
+   "name": "empty object",
+   "canonical": "{}",
+   "input_is_canonical": true
+  },
+  {
+   "input": "[]",
+   "name": "empty array",
+   "canonical": "[]",
+   "input_is_canonical": true
+  },
+  {
+   "input": "[true,false,null]",
+   "name": "literals",
+   "canonical": "[true,false,null]",
+   "input_is_canonical": true
+  },
+  {
+   "input": "0",
+   "name": "zero",
+   "canonical": "0",
+   "input_is_canonical": true
+  },
+  {
+   "input": "-1",
+   "name": "negative",
+   "canonical": "-1",
+   "input_is_canonical": true
+  },
+  {
+   "input": "9007199254740991",
+   "name": "max safe integer",
+   "canonical": "9007199254740991",
+   "input_is_canonical": true
+  },
+  {
+   "input": "-9007199254740991",
+   "name": "min safe integer",
+   "canonical": "-9007199254740991",
+   "input_is_canonical": true
+  },
+  {
+   "input": "{\"b\":1,\"a\":2,\"B\":3,\"_\":4,\"1\":5,\"\":6,\"aa\":7,\"a_\":8,\"~\":9}",
+   "name": "key order by bytes",
+   "canonical": "{\"\":6,\"1\":5,\"B\":3,\"_\":4,\"a\":2,\"a_\":8,\"aa\":7,\"b\":1,\"~\":9}",
+   "input_is_canonical": false
+  },
+  {
+   "input": "{\"z\":{\"y\":1,\"x\":[{\"b\":1,\"a\":2}]},\"a\":null}",
+   "name": "nested key order",
+   "canonical": "{\"a\":null,\"z\":{\"x\":[{\"a\":2,\"b\":1}],\"y\":1}}",
+   "input_is_canonical": false
+  },
+  {
+   "input": " {\n  \"a\" : [ 1 , 2 ] ,\t\"b\":{ } }\r\n",
+   "name": "whitespace removed",
+   "canonical": "{\"a\":[1,2],\"b\":{}}",
+   "input_is_canonical": false
+  },
+  {
+   "input": "\"\\\" \\\\ \\/ \\b \\f \\n \\r \\t\"",
+   "name": "simple escapes",
+   "canonical": "\"\\\" \\\\ / \\b \\f \\n \\r \\t\"",
+   "input_is_canonical": false
+  },
+  {
+   "input": "\"\\u0000 \\u0001 \\u001f \\u000b \\u001F \\u0008\"",
+   "name": "control characters",
+   "canonical": "\"\\u0000 \\u0001 \\u001f \\u000b \\u001f \\b\"",
+   "input_is_canonical": false
+  },
+  {
+   "input": "\"\\u0041\\u007a\\u0020\"",
+   "name": "escaped ASCII is written literally",
+   "canonical": "\"Az \"",
+   "input_is_canonical": false
+  },
+  {
+   "input": "\"\"",
+   "name": "DEL and C1 controls are literal",
+   "canonical": "\"\"",
+   "input_is_canonical": true
+  },
+  {
+   "input": "\"  \"",
+   "name": "line and paragraph separators are literal",
+   "canonical": "\"  \"",
+   "input_is_canonical": true
+  },
+  {
+   "input": "\"﻿\"",
+   "name": "BOM inside a string is literal",
+   "canonical": "\"﻿\"",
+   "input_is_canonical": true
+  },
+  {
+   "input": "\"Matenadaran Մատեն 日本 é\"",
+   "name": "non-ASCII literal",
+   "canonical": "\"Matenadaran Մատեն 日本 é\"",
+   "input_is_canonical": true
+  },
+  {
+   "input": "\"\\u00e9\\u0544\"",
+   "name": "escaped non-ASCII becomes literal",
+   "canonical": "\"éՄ\"",
+   "input_is_canonical": false
+  },
+  {
+   "input": "\"\\ud83d\\ude00\"",
+   "name": "surrogate pair escape becomes a 4-byte character",
+   "canonical": "\"😀\"",
+   "input_is_canonical": false
+  },
+  {
+   "input": "\"😀\"",
+   "name": "astral character literal",
+   "canonical": "\"😀\"",
+   "input_is_canonical": true
+  },
+  {
+   "input": "\"\\u00E9\\uD83D\\uDE00\"",
+   "name": "uppercase hex in escapes",
+   "canonical": "\"é😀\"",
+   "input_is_canonical": false
+  },
+  {
+   "input": "{\"actor\":{\"kind\":\"agent\",\"machine\":\"laptop\",\"name\":\"claude-code\"},\"hlc\":\"2026-12-20T00:01:12.004Z/0\",\"ops\":[{\"t\":\"create\",\"ticket\":\"mt-7f3k9\"}],\"replica\":\"k3m9x2q7pa\",\"seen\":{},\"v\":1}",
+   "name": "an already canonical change object",
+   "canonical": "{\"actor\":{\"kind\":\"agent\",\"machine\":\"laptop\",\"name\":\"claude-code\"},\"hlc\":\"2026-12-20T00:01:12.004Z/0\",\"ops\":[{\"t\":\"create\",\"ticket\":\"mt-7f3k9\"}],\"replica\":\"k3m9x2q7pa\",\"seen\":{},\"v\":1}",
+   "input_is_canonical": true
+  },
+  {
+   "input": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]",
+   "name": "64 levels of nesting",
+   "canonical": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]",
+   "input_is_canonical": true
+  },
+  {
+   "input": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[{}]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]",
+   "name": "63 arrays around an object",
+   "canonical": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[{}]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]",
+   "input_is_canonical": true
+  }
+ ]
+}

@@ -1,0 +1,184 @@
+{
+ "name": "field-resolve-keep",
+ "description": "'keep' the merged result: a change with only a resolve op.",
+ "story": [
+  "[2026-12-20T00:00:00.000Z] alpha writes 3bb95e95 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:00.000Z/0): create mt-0001; set mt-0001 title=\"Fold engine\"; set mt-0001 status=\"todo\"",
+  "[2026-12-20T00:00:01.000Z] sync alpha <-> bravo",
+  "[2026-12-20T00:00:01.000Z] alpha writes c26b9cc9 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:01.000Z/0): set mt-0001 title=\"Fold engine v2\"",
+  "[2026-12-20T00:00:01.000Z] bravo writes 586bea7e as desktop/claude-code#s7 (hlc 2026-12-20T00:00:01.000Z/0): set mt-0001 title=\"Fold engine, take two\"",
+  "[2026-12-20T00:00:01.000Z] sync alpha <-> bravo",
+  "[2026-12-20T00:00:02.000Z] bravo writes 4d440611 as desktop/sam (hlc 2026-12-20T00:00:02.000Z/0): resolve mt-0001 cf-4d0eaad1feef keep",
+  "[2026-12-20T00:00:02.000Z] sync alpha <-> bravo"
+ ],
+ "changes": [
+  {
+   "path": "ops/2026-12/20261220T000000000Z-0-3bb95e95258e3869c22d4bc9f43edf16.json",
+   "id": "3bb95e95258e3869c22d4bc9f43edf16",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:00.000Z/0",
+    "ops": [
+     {
+      "t": "create",
+      "ticket": "mt-0001"
+     },
+     {
+      "field": "title",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "Fold engine"
+     },
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "todo"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000001000Z-0-c26b9cc916b61abf80d9e57427bcfa7d.json",
+   "id": "c26b9cc916b61abf80d9e57427bcfa7d",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:01.000Z/0",
+    "ops": [
+     {
+      "field": "title",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "Fold engine v2"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000001000Z-0-586bea7e17660e6f55825467ada7b185.json",
+   "id": "586bea7e17660e6f55825467ada7b185",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "desktop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s7"
+    },
+    "hlc": "2026-12-20T00:00:01.000Z/0",
+    "ops": [
+     {
+      "field": "title",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "Fold engine, take two"
+     }
+    ],
+    "replica": "bravo",
+    "seen": {
+     "alpha": "2026-12-20T00:00:00.000Z/0"
+    },
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000002000Z-0-4d44061108822e5595bc112a44da7cac.json",
+   "id": "4d44061108822e5595bc112a44da7cac",
+   "change": {
+    "actor": {
+     "kind": "human",
+     "machine": "desktop",
+     "name": "sam"
+    },
+    "hlc": "2026-12-20T00:00:02.000Z/0",
+    "ops": [
+     {
+      "choice": "keep",
+      "conflict": "cf-4d0eaad1feef",
+      "t": "resolve",
+      "ticket": "mt-0001"
+     }
+    ],
+    "replica": "bravo",
+    "seen": {
+     "alpha": "2026-12-20T00:00:01.000Z/0"
+    },
+    "v": 1
+   }
+  }
+ ],
+ "expect": {
+  "tickets": {
+   "mt-0001": {
+    "created": {
+     "hlc": "2026-12-20T00:00:00.000Z/0",
+     "actor": "laptop/claude-code#s1",
+     "op": "3bb95e95258e3869c22d4bc9f43edf16/0"
+    },
+    "updated": "2026-12-20T00:00:02.000Z/0",
+    "fields": {
+     "title": {
+      "value": "Fold engine, take two",
+      "op": "586bea7e17660e6f55825467ada7b185/0"
+     },
+     "status": {
+      "value": "todo",
+      "op": "3bb95e95258e3869c22d4bc9f43edf16/2"
+     }
+    },
+    "sets": {},
+    "notes": [],
+    "desc": {
+     "text": "",
+     "head": null
+    },
+    "claim": {
+     "holder": null,
+     "lost": []
+    },
+    "conflicts": [
+     {
+      "id": "cf-4d0eaad1feef",
+      "kind": "field",
+      "candidates": [
+       {
+        "op": "c26b9cc916b61abf80d9e57427bcfa7d/0",
+        "hlc": "2026-12-20T00:00:01.000Z/0",
+        "actor": "laptop/claude-code#s1",
+        "value": "Fold engine v2"
+       },
+       {
+        "op": "586bea7e17660e6f55825467ada7b185/0",
+        "hlc": "2026-12-20T00:00:01.000Z/0",
+        "actor": "desktop/claude-code#s7",
+        "value": "Fold engine, take two"
+       }
+      ],
+      "result": "586bea7e17660e6f55825467ada7b185/0",
+      "resolved_by": "4d44061108822e5595bc112a44da7cac/0",
+      "field": "title"
+     }
+    ]
+   }
+  },
+  "config": {},
+  "asks": {}
+ }
+}

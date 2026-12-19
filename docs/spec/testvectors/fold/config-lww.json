@@ -1,0 +1,148 @@
+{
+ "name": "config-lww",
+ "description": "Config keys are last-writer-wins, with no conflict record. null means back to the default; unknown keys are kept.",
+ "story": [
+  "[2026-12-20T00:00:00.000Z] alpha writes d28311f6 as laptop/sam (hlc 2026-12-20T00:00:00.000Z/0): config statuses=[{\"category\":\"todo\",\"name\":\"todo\"},{\"category\":\"active\",\"name\":\"doing\"},{\"category\":\"done\",\"name\":\"done\"}]; config lease_s=900",
+  "[2026-12-20T00:00:00.000Z] sync alpha <-> bravo",
+  "[2026-12-20T00:00:01.000Z] alpha writes 75b8d750 as laptop/sam (hlc 2026-12-20T00:00:01.000Z/0): config context=\"Use small commits.\\n\"",
+  "[2026-12-20T00:00:01.000Z] bravo writes a52b3101 as desktop/sam (hlc 2026-12-20T00:00:01.000Z/0): config context=\"Write tests first.\\n\"; config lease_s=null; config agents.review_style={\"strict\":true}",
+  "[2026-12-20T00:00:01.000Z] sync alpha <-> bravo"
+ ],
+ "changes": [
+  {
+   "path": "ops/2026-12/20261220T000000000Z-0-d28311f63e14c35e0de5594565fbd914.json",
+   "id": "d28311f63e14c35e0de5594565fbd914",
+   "change": {
+    "actor": {
+     "kind": "human",
+     "machine": "laptop",
+     "name": "sam"
+    },
+    "hlc": "2026-12-20T00:00:00.000Z/0",
+    "ops": [
+     {
+      "key": "statuses",
+      "t": "config",
+      "value": [
+       {
+        "category": "todo",
+        "name": "todo"
+       },
+       {
+        "category": "active",
+        "name": "doing"
+       },
+       {
+        "category": "done",
+        "name": "done"
+       }
+      ]
+     },
+     {
+      "key": "lease_s",
+      "t": "config",
+      "value": 900
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000001000Z-0-75b8d750f3831d3b3c07983953fa6be0.json",
+   "id": "75b8d750f3831d3b3c07983953fa6be0",
+   "change": {
+    "actor": {
+     "kind": "human",
+     "machine": "laptop",
+     "name": "sam"
+    },
+    "hlc": "2026-12-20T00:00:01.000Z/0",
+    "ops": [
+     {
+      "key": "context",
+      "t": "config",
+      "value": "Use small commits.\n"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000001000Z-0-a52b3101ccb6c81ff6bcb00aacb15c2a.json",
+   "id": "a52b3101ccb6c81ff6bcb00aacb15c2a",
+   "change": {
+    "actor": {
+     "kind": "human",
+     "machine": "desktop",
+     "name": "sam"
+    },
+    "hlc": "2026-12-20T00:00:01.000Z/0",
+    "ops": [
+     {
+      "key": "context",
+      "t": "config",
+      "value": "Write tests first.\n"
+     },
+     {
+      "key": "lease_s",
+      "t": "config",
+      "value": null
+     },
+     {
+      "key": "agents.review_style",
+      "t": "config",
+      "value": {
+       "strict": true
+      }
+     }
+    ],
+    "replica": "bravo",
+    "seen": {
+     "alpha": "2026-12-20T00:00:00.000Z/0"
+    },
+    "v": 1
+   }
+  }
+ ],
+ "expect": {
+  "tickets": {},
+  "config": {
+   "statuses": {
+    "value": [
+     {
+      "category": "todo",
+      "name": "todo"
+     },
+     {
+      "category": "active",
+      "name": "doing"
+     },
+     {
+      "category": "done",
+      "name": "done"
+     }
+    ],
+    "op": "d28311f63e14c35e0de5594565fbd914/0"
+   },
+   "lease_s": {
+    "value": null,
+    "op": "a52b3101ccb6c81ff6bcb00aacb15c2a/1"
+   },
+   "context": {
+    "value": "Write tests first.\n",
+    "op": "a52b3101ccb6c81ff6bcb00aacb15c2a/0"
+   },
+   "agents.review_style": {
+    "value": {
+     "strict": true
+    },
+    "op": "a52b3101ccb6c81ff6bcb00aacb15c2a/2"
+   }
+  },
+  "asks": {}
+ }
+}

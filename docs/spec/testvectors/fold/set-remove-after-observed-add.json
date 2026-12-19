@@ -1,0 +1,169 @@
+{
+ "name": "set-remove-after-observed-add",
+ "description": "A remove that observed the add removes the element.",
+ "story": [
+  "[2026-12-20T00:00:00.000Z] alpha writes 3bb95e95 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:00.000Z/0): create mt-0001; set mt-0001 title=\"Fold engine\"; set mt-0001 status=\"todo\"",
+  "[2026-12-20T00:00:01.000Z] alpha writes 7a4d43c1 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:01.000Z/0): create mt-0002; add mt-0002 deps=\"mt-0001\"; add mt-0002 links=\"discovered_from:mt-0001\"",
+  "[2026-12-20T00:00:01.000Z] sync alpha <-> bravo",
+  "[2026-12-20T00:00:02.000Z] bravo writes 5bd2c215 as desktop/claude-code#s7 (hlc 2026-12-20T00:00:02.000Z/0): remove mt-0002 deps=\"mt-0001\"",
+  "[2026-12-20T00:00:02.000Z] sync alpha <-> bravo"
+ ],
+ "changes": [
+  {
+   "path": "ops/2026-12/20261220T000000000Z-0-3bb95e95258e3869c22d4bc9f43edf16.json",
+   "id": "3bb95e95258e3869c22d4bc9f43edf16",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:00.000Z/0",
+    "ops": [
+     {
+      "t": "create",
+      "ticket": "mt-0001"
+     },
+     {
+      "field": "title",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "Fold engine"
+     },
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "todo"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000001000Z-0-7a4d43c19d3a6fe470c8dba06a51faec.json",
+   "id": "7a4d43c19d3a6fe470c8dba06a51faec",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:01.000Z/0",
+    "ops": [
+     {
+      "t": "create",
+      "ticket": "mt-0002"
+     },
+     {
+      "field": "deps",
+      "t": "add",
+      "ticket": "mt-0002",
+      "value": "mt-0001"
+     },
+     {
+      "field": "links",
+      "t": "add",
+      "ticket": "mt-0002",
+      "value": "discovered_from:mt-0001"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000002000Z-0-5bd2c2158ec5850b3f504da69cd0b877.json",
+   "id": "5bd2c2158ec5850b3f504da69cd0b877",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "desktop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s7"
+    },
+    "hlc": "2026-12-20T00:00:02.000Z/0",
+    "ops": [
+     {
+      "field": "deps",
+      "t": "remove",
+      "ticket": "mt-0002",
+      "value": "mt-0001"
+     }
+    ],
+    "replica": "bravo",
+    "seen": {
+     "alpha": "2026-12-20T00:00:01.000Z/0"
+    },
+    "v": 1
+   }
+  }
+ ],
+ "expect": {
+  "tickets": {
+   "mt-0001": {
+    "created": {
+     "hlc": "2026-12-20T00:00:00.000Z/0",
+     "actor": "laptop/claude-code#s1",
+     "op": "3bb95e95258e3869c22d4bc9f43edf16/0"
+    },
+    "updated": "2026-12-20T00:00:00.000Z/0",
+    "fields": {
+     "title": {
+      "value": "Fold engine",
+      "op": "3bb95e95258e3869c22d4bc9f43edf16/1"
+     },
+     "status": {
+      "value": "todo",
+      "op": "3bb95e95258e3869c22d4bc9f43edf16/2"
+     }
+    },
+    "sets": {},
+    "notes": [],
+    "desc": {
+     "text": "",
+     "head": null
+    },
+    "claim": {
+     "holder": null,
+     "lost": []
+    },
+    "conflicts": []
+   },
+   "mt-0002": {
+    "created": {
+     "hlc": "2026-12-20T00:00:01.000Z/0",
+     "actor": "laptop/claude-code#s1",
+     "op": "7a4d43c19d3a6fe470c8dba06a51faec/0"
+    },
+    "updated": "2026-12-20T00:00:02.000Z/0",
+    "fields": {},
+    "sets": {
+     "links": [
+      "discovered_from:mt-0001"
+     ]
+    },
+    "notes": [],
+    "desc": {
+     "text": "",
+     "head": null
+    },
+    "claim": {
+     "holder": null,
+     "lost": []
+    },
+    "conflicts": []
+   }
+  },
+  "config": {},
+  "asks": {}
+ }
+}

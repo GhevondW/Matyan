@@ -1,0 +1,244 @@
+{
+ "name": "cycles",
+ "description": "Cycle conflicts: one per strongly connected component of the dependency graph of existing, non-deleted tickets with two or more members, or a self-dependency. A cycle through a deleted ticket is gone. A resolve op naming a cycle conflict has no effect.",
+ "story": [
+  "[2026-12-20T00:00:00.000Z] alpha writes eaefb363 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:00.000Z/0): create mt-0001; create mt-0002; create mt-0003; create mt-0004; create mt-0005; create mt-0006; create mt-0007; create mt-0008; create mt-0009; create mt-0010; create mt-0011; create mt-0012; create mt-0013; add mt-0001 deps=\"mt-0002\"; add mt-0002 deps=\"mt-0001\"; add mt-0003 deps=\"mt-0004\"; add mt-0004 deps=\"mt-0005\"; add mt-0005 deps=\"mt-0003\"; add mt-0006 deps=\"mt-0006\"; add mt-0007 deps=\"mt-0001\"; add mt-0008 deps=\"mt-0009\"; add mt-0009 deps=\"mt-0008\"; set mt-0009 deleted=true; add mt-0010 deps=\"mt-0011\"; add mt-0011 deps=\"mt-0010\"; add mt-0011 deps=\"mt-0012\"; add mt-0012 deps=\"mt-0011\"; add mt-0013 deps=\"mt-zzzz\"",
+  "[2026-12-20T00:00:01.000Z] alpha writes e27ef0c5 as laptop/sam (hlc 2026-12-20T00:00:01.000Z/0): resolve mt-0001 cf-90b025a1ac45 dismiss"
+ ],
+ "changes": [
+  {
+   "path": "ops/2026-12/20261220T000000000Z-0-eaefb3638c5a5fa719d3ac4913fbc77b.json",
+   "id": "eaefb3638c5a5fa719d3ac4913fbc77b",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:00.000Z/0",
+    "ops": [
+     {
+      "t": "create",
+      "ticket": "mt-0001"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0002"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0003"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0004"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0005"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0006"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0007"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0008"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0009"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0010"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0011"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0012"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0013"
+     },
+     {
+      "field": "deps",
+      "t": "add",
+      "ticket": "mt-0001",
+      "value": "mt-0002"
+     },
+     {
+      "field": "deps",
+      "t": "add",
+      "ticket": "mt-0002",
+      "value": "mt-0001"
+     },
+     {
+      "field": "deps",
+      "t": "add",
+      "ticket": "mt-0003",
+      "value": "mt-0004"
+     },
+     {
+      "field": "deps",
+      "t": "add",
+      "ticket": "mt-0004",
+      "value": "mt-0005"
+     },
+     {
+      "field": "deps",
+      "t": "add",
+      "ticket": "mt-0005",
+      "value": "mt-0003"
+     },
+     {
+      "field": "deps",
+      "t": "add",
+      "ticket": "mt-0006",
+      "value": "mt-0006"
+     },
+     {
+      "field": "deps",
+      "t": "add",
+      "ticket": "mt-0007",
+      "value": "mt-0001"
+     },
+     {
+      "field": "deps",
+      "t": "add",
+      "ticket": "mt-0008",
+      "value": "mt-0009"
+     },
+     {
+      "field": "deps",
+      "t": "add",
+      "ticket": "mt-0009",
+      "value": "mt-0008"
+     },
+     {
+      "field": "deleted",
+      "t": "set",
+      "ticket": "mt-0009",
+      "value": true
+     },
+     {
+      "field": "deps",
+      "t": "add",
+      "ticket": "mt-0010",
+      "value": "mt-0011"
+     },
+     {
+      "field": "deps",
+      "t": "add",
+      "ticket": "mt-0011",
+      "value": "mt-0010"
+     },
+     {
+      "field": "deps",
+      "t": "add",
+      "ticket": "mt-0011",
+      "value": "mt-0012"
+     },
+     {
+      "field": "deps",
+      "t": "add",
+      "ticket": "mt-0012",
+      "value": "mt-0011"
+     },
+     {
+      "field": "deps",
+      "t": "add",
+      "ticket": "mt-0013",
+      "value": "mt-zzzz"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000001000Z-0-e27ef0c50bbd19d069ae768c467bae17.json",
+   "id": "e27ef0c50bbd19d069ae768c467bae17",
+   "change": {
+    "actor": {
+     "kind": "human",
+     "machine": "laptop",
+     "name": "sam"
+    },
+    "hlc": "2026-12-20T00:00:01.000Z/0",
+    "ops": [
+     {
+      "choice": "dismiss",
+      "conflict": "cf-90b025a1ac45",
+      "t": "resolve",
+      "ticket": "mt-0001"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  }
+ ],
+ "queries": [
+  {
+   "q": "cycles",
+   "expect": [
+    {
+     "id": "cf-00867c48893d",
+     "members": [
+      "mt-0010",
+      "mt-0011",
+      "mt-0012"
+     ]
+    },
+    {
+     "id": "cf-1dab8096dda8",
+     "members": [
+      "mt-0003",
+      "mt-0004",
+      "mt-0005"
+     ]
+    },
+    {
+     "id": "cf-57ae61807f37",
+     "members": [
+      "mt-0006"
+     ]
+    },
+    {
+     "id": "cf-90b025a1ac45",
+     "members": [
+      "mt-0001",
+      "mt-0002"
+     ]
+    }
+   ]
+  },
+  {
+   "q": "inbox",
+   "now_ms": 1797724805000,
+   "expect": {
+    "asks": [],
+    "conflicts": [
+     "cf-00867c48893d",
+     "cf-1dab8096dda8",
+     "cf-57ae61807f37",
+     "cf-90b025a1ac45"
+    ],
+    "review": []
+   }
+  }
+ ]
+}

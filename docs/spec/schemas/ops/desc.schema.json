@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Matyan v1 op `desc`: new description text (8.5)",
+  "type": "object",
+  "required": [
+    "t",
+    "ticket",
+    "base",
+    "text"
+  ],
+  "properties": {
+    "t": {
+      "const": "desc"
+    },
+    "ticket": {
+      "$ref": "../defs.schema.json#/$defs/ticketId"
+    },
+    "base": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "../defs.schema.json#/$defs/changeId"
+        }
+      ]
+    },
+    "text": {
+      "type": "string",
+      "maxLength": 65536,
+      "description": "At most 65,536 UTF-8 bytes; maxLength (characters) is only an upper bound."
+    }
+  },
+  "$comment": "Unknown keys are allowed (format.md 7: kept and ignored)."
+}

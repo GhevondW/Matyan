@@ -1,0 +1,86 @@
+{
+ "name": "set-add-remove-same-change",
+ "description": "Within one change, later ops observe earlier ones: add x then remove x leaves no x; remove y then add y leaves y.",
+ "story": [
+  "[2026-12-20T00:00:00.000Z] alpha writes 65e93812 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:00.000Z/0): create mt-0001; add mt-0001 labels=\"x\"; remove mt-0001 labels=\"x\"; remove mt-0001 labels=\"y\"; add mt-0001 labels=\"y\""
+ ],
+ "changes": [
+  {
+   "path": "ops/2026-12/20261220T000000000Z-0-65e9381277445871d6e3ded5e77498ce.json",
+   "id": "65e9381277445871d6e3ded5e77498ce",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:00.000Z/0",
+    "ops": [
+     {
+      "t": "create",
+      "ticket": "mt-0001"
+     },
+     {
+      "field": "labels",
+      "t": "add",
+      "ticket": "mt-0001",
+      "value": "x"
+     },
+     {
+      "field": "labels",
+      "t": "remove",
+      "ticket": "mt-0001",
+      "value": "x"
+     },
+     {
+      "field": "labels",
+      "t": "remove",
+      "ticket": "mt-0001",
+      "value": "y"
+     },
+     {
+      "field": "labels",
+      "t": "add",
+      "ticket": "mt-0001",
+      "value": "y"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  }
+ ],
+ "expect": {
+  "tickets": {
+   "mt-0001": {
+    "created": {
+     "hlc": "2026-12-20T00:00:00.000Z/0",
+     "actor": "laptop/claude-code#s1",
+     "op": "65e9381277445871d6e3ded5e77498ce/0"
+    },
+    "updated": "2026-12-20T00:00:00.000Z/0",
+    "fields": {},
+    "sets": {
+     "labels": [
+      "y"
+     ]
+    },
+    "notes": [],
+    "desc": {
+     "text": "",
+     "head": null
+    },
+    "claim": {
+     "holder": null,
+     "lost": []
+    },
+    "conflicts": []
+   }
+  },
+  "config": {},
+  "asks": {}
+ }
+}

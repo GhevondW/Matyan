@@ -1,0 +1,181 @@
+{
+ "cases": [
+  {
+   "name": "the example of format.md 4.2",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s42"
+    },
+    "hlc": "2026-12-20T00:01:12.004Z/0",
+    "ops": [
+     {
+      "t": "set",
+      "ticket": "mt-7f3k9",
+      "field": "status",
+      "value": "in_progress"
+     }
+    ],
+    "replica": "k3m9x2q7pa",
+    "seen": {
+     "z81rt5c0vb": "2026-12-19T22:10:03.551Z/2"
+    },
+    "v": 1
+   },
+   "canonical": "{\"actor\":{\"kind\":\"agent\",\"machine\":\"laptop\",\"model\":\"claude-opus-5-5\",\"name\":\"claude-code\",\"session\":\"s42\"},\"hlc\":\"2026-12-20T00:01:12.004Z/0\",\"ops\":[{\"field\":\"status\",\"t\":\"set\",\"ticket\":\"mt-7f3k9\",\"value\":\"in_progress\"}],\"replica\":\"k3m9x2q7pa\",\"seen\":{\"z81rt5c0vb\":\"2026-12-19T22:10:03.551Z/2\"},\"v\":1}",
+   "id": "5863fa6b85651ef0daf64a4be6c1df6e",
+   "path": "ops/2026-12/20261220T000112004Z-0-5863fa6b85651ef0daf64a4be6c1df6e.json"
+  },
+  {
+   "name": "non-ASCII text and escapes",
+   "change": {
+    "actor": {
+     "kind": "human",
+     "machine": "laptop",
+     "name": "sam"
+    },
+    "hlc": "2026-12-20T00:01:12.004Z/3",
+    "ops": [
+     {
+      "t": "create",
+      "ticket": "mt-7f3k9"
+     },
+     {
+      "t": "set",
+      "ticket": "mt-7f3k9",
+      "field": "title",
+      "value": "Մատյան 日本 \"quoted\""
+     },
+     {
+      "t": "desc",
+      "ticket": "mt-7f3k9",
+      "base": null,
+      "text": "Line one\n\tTabbed\u0001\n"
+     }
+    ],
+    "replica": "k3m9x2q7pa",
+    "seen": {},
+    "v": 1
+   },
+   "canonical": "{\"actor\":{\"kind\":\"human\",\"machine\":\"laptop\",\"name\":\"sam\"},\"hlc\":\"2026-12-20T00:01:12.004Z/3\",\"ops\":[{\"t\":\"create\",\"ticket\":\"mt-7f3k9\"},{\"field\":\"title\",\"t\":\"set\",\"ticket\":\"mt-7f3k9\",\"value\":\"Մատյան 日本 \\\"quoted\\\"\"},{\"base\":null,\"t\":\"desc\",\"text\":\"Line one\\n\\tTabbed\\u0001\\n\",\"ticket\":\"mt-7f3k9\"}],\"replica\":\"k3m9x2q7pa\",\"seen\":{},\"v\":1}",
+   "id": "dfdea1f9b615fced48b558e0dfacc6a5",
+   "path": "ops/2026-12/20261220T000112004Z-3-dfdea1f9b615fced48b558e0dfacc6a5.json"
+  },
+  {
+   "name": "unknown keys are part of the hash",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s42",
+     "tz": "Asia/Yerevan"
+    },
+    "client": {
+     "name": "matyan",
+     "version": "0.1.0"
+    },
+    "hlc": "2026-12-20T00:01:12.004Z/0",
+    "ops": [
+     {
+      "t": "create",
+      "ticket": "mt-7f3k9",
+      "origin": "import"
+     }
+    ],
+    "replica": "k3m9x2q7pa",
+    "seen": {},
+    "v": 1
+   },
+   "canonical": "{\"actor\":{\"kind\":\"agent\",\"machine\":\"laptop\",\"model\":\"claude-opus-5-5\",\"name\":\"claude-code\",\"session\":\"s42\",\"tz\":\"Asia/Yerevan\"},\"client\":{\"name\":\"matyan\",\"version\":\"0.1.0\"},\"hlc\":\"2026-12-20T00:01:12.004Z/0\",\"ops\":[{\"origin\":\"import\",\"t\":\"create\",\"ticket\":\"mt-7f3k9\"}],\"replica\":\"k3m9x2q7pa\",\"seen\":{},\"v\":1}",
+   "id": "d85af1fb5caf894785c37a644df02a88",
+   "path": "ops/2026-12/20261220T000112004Z-0-d85af1fb5caf894785c37a644df02a88.json"
+  },
+  {
+   "name": "last millisecond of a month",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s42"
+    },
+    "hlc": "2026-12-31T23:59:59.999Z/12",
+    "ops": [
+     {
+      "t": "note",
+      "ticket": "mt-7f3k9",
+      "kind": "comment",
+      "body": "Happy new year"
+     }
+    ],
+    "replica": "k3m9x2q7pa",
+    "seen": {},
+    "v": 1
+   },
+   "canonical": "{\"actor\":{\"kind\":\"agent\",\"machine\":\"laptop\",\"model\":\"claude-opus-5-5\",\"name\":\"claude-code\",\"session\":\"s42\"},\"hlc\":\"2026-12-31T23:59:59.999Z/12\",\"ops\":[{\"body\":\"Happy new year\",\"kind\":\"comment\",\"t\":\"note\",\"ticket\":\"mt-7f3k9\"}],\"replica\":\"k3m9x2q7pa\",\"seen\":{},\"v\":1}",
+   "id": "15aba58a599fc92aec62b3ad9f283842",
+   "path": "ops/2026-12/20261231T235959999Z-12-15aba58a599fc92aec62b3ad9f283842.json"
+  },
+  {
+   "name": "first millisecond of a month",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s42"
+    },
+    "hlc": "2027-01-01T00:00:00.000Z/0",
+    "ops": [
+     {
+      "t": "note",
+      "ticket": "mt-7f3k9",
+      "kind": "comment",
+      "body": "Happy new year"
+     }
+    ],
+    "replica": "k3m9x2q7pa",
+    "seen": {
+     "z81rt5c0vb": "2026-12-31T23:59:59.999Z/12"
+    },
+    "v": 1
+   },
+   "canonical": "{\"actor\":{\"kind\":\"agent\",\"machine\":\"laptop\",\"model\":\"claude-opus-5-5\",\"name\":\"claude-code\",\"session\":\"s42\"},\"hlc\":\"2027-01-01T00:00:00.000Z/0\",\"ops\":[{\"body\":\"Happy new year\",\"kind\":\"comment\",\"t\":\"note\",\"ticket\":\"mt-7f3k9\"}],\"replica\":\"k3m9x2q7pa\",\"seen\":{\"z81rt5c0vb\":\"2026-12-31T23:59:59.999Z/12\"},\"v\":1}",
+   "id": "2bd5f257963704db48dc6f57164e8e83",
+   "path": "ops/2027-01/20270101T000000000Z-0-2bd5f257963704db48dc6f57164e8e83.json"
+  },
+  {
+   "name": "the epoch, a large counter and a project op",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s42"
+    },
+    "hlc": "1970-01-01T00:00:00.000Z/4294967295",
+    "ops": [
+     {
+      "t": "config",
+      "key": "lease_s",
+      "value": 900
+     }
+    ],
+    "replica": "k3m9",
+    "seen": {},
+    "v": 1
+   },
+   "canonical": "{\"actor\":{\"kind\":\"agent\",\"machine\":\"laptop\",\"model\":\"claude-opus-5-5\",\"name\":\"claude-code\",\"session\":\"s42\"},\"hlc\":\"1970-01-01T00:00:00.000Z/4294967295\",\"ops\":[{\"key\":\"lease_s\",\"t\":\"config\",\"value\":900}],\"replica\":\"k3m9\",\"seen\":{},\"v\":1}",
+   "id": "ad8fb865f8900d6c80818136f24814f2",
+   "path": "ops/1970-01/19700101T000000000Z-4294967295-ad8fb865f8900d6c80818136f24814f2.json"
+  }
+ ]
+}

@@ -1,0 +1,295 @@
+{
+ "name": "inbox",
+ "description": "The inbox: unanswered asks, unresolved conflicts except kind claim (cycles included), and tickets in category review that are not deleted.",
+ "story": [
+  "[2026-12-20T00:00:00.000Z] alpha writes 19eabcbf as laptop/claude-code#s1 (hlc 2026-12-20T00:00:00.000Z/0): create mt-0001; create mt-0002; create mt-0003; create mt-0004; create mt-0005; create mt-0006; create mt-0007; create mt-0008",
+  "[2026-12-20T00:00:00.000Z] sync alpha <-> bravo",
+  "[2026-12-20T00:00:01.000Z] alpha writes ae1a04a3 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:01.000Z/0): set mt-0001 status=\"in_progress\"; set mt-0002 priority=1; claim mt-0003 lease_s=600; set mt-0004 deleted=true; add mt-0005 deps=\"mt-0006\"; set mt-0007 status=\"review\"; set mt-0008 status=\"review\"; set mt-0008 deleted=true",
+  "[2026-12-20T00:00:01.000Z] bravo writes 5a831bc3 as desktop/claude-code#s7 (hlc 2026-12-20T00:00:01.000Z/0): set mt-0001 status=\"blocked\"; set mt-0002 priority=3; claim mt-0003 lease_s=600; set mt-0004 title=\"Still needed\"; add mt-0006 deps=\"mt-0005\"",
+  "[2026-12-20T00:00:01.000Z] alpha writes 16efc5a2 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:01.000Z/1): ask \"Ship M1 now?\"",
+  "[2026-12-20T00:00:01.000Z] alpha writes 51018386 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:01.000Z/2): ask \"Rename the project?\"",
+  "[2026-12-20T00:00:01.000Z] sync alpha <-> bravo",
+  "[2026-12-20T00:00:02.000Z] alpha writes 8eb8b186 as laptop/sam (hlc 2026-12-20T00:00:02.000Z/0): set mt-0002 priority=2; answer 51018386"
+ ],
+ "changes": [
+  {
+   "path": "ops/2026-12/20261220T000000000Z-0-19eabcbf18052ec66e816c93ed92ff55.json",
+   "id": "19eabcbf18052ec66e816c93ed92ff55",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:00.000Z/0",
+    "ops": [
+     {
+      "t": "create",
+      "ticket": "mt-0001"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0002"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0003"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0004"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0005"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0006"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0007"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0008"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000001000Z-0-ae1a04a3dddc6c5975cc31b4b52bb4e2.json",
+   "id": "ae1a04a3dddc6c5975cc31b4b52bb4e2",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:01.000Z/0",
+    "ops": [
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "in_progress"
+     },
+     {
+      "field": "priority",
+      "t": "set",
+      "ticket": "mt-0002",
+      "value": 1
+     },
+     {
+      "lease_s": 600,
+      "t": "claim",
+      "ticket": "mt-0003"
+     },
+     {
+      "field": "deleted",
+      "t": "set",
+      "ticket": "mt-0004",
+      "value": true
+     },
+     {
+      "field": "deps",
+      "t": "add",
+      "ticket": "mt-0005",
+      "value": "mt-0006"
+     },
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0007",
+      "value": "review"
+     },
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0008",
+      "value": "review"
+     },
+     {
+      "field": "deleted",
+      "t": "set",
+      "ticket": "mt-0008",
+      "value": true
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000001000Z-0-5a831bc303f16a79a8a0ba2474188843.json",
+   "id": "5a831bc303f16a79a8a0ba2474188843",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "desktop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s7"
+    },
+    "hlc": "2026-12-20T00:00:01.000Z/0",
+    "ops": [
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "blocked"
+     },
+     {
+      "field": "priority",
+      "t": "set",
+      "ticket": "mt-0002",
+      "value": 3
+     },
+     {
+      "lease_s": 600,
+      "t": "claim",
+      "ticket": "mt-0003"
+     },
+     {
+      "field": "title",
+      "t": "set",
+      "ticket": "mt-0004",
+      "value": "Still needed"
+     },
+     {
+      "field": "deps",
+      "t": "add",
+      "ticket": "mt-0006",
+      "value": "mt-0005"
+     }
+    ],
+    "replica": "bravo",
+    "seen": {
+     "alpha": "2026-12-20T00:00:00.000Z/0"
+    },
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000001000Z-1-16efc5a216121bed4719f90fb61c17e9.json",
+   "id": "16efc5a216121bed4719f90fb61c17e9",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:01.000Z/1",
+    "ops": [
+     {
+      "options": [
+       "yes",
+       "no"
+      ],
+      "question": "Ship M1 now?",
+      "t": "ask",
+      "ticket": "mt-0007"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000001000Z-2-510183865f9480ef83bb5dfbbb1bbca8.json",
+   "id": "510183865f9480ef83bb5dfbbb1bbca8",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:01.000Z/2",
+    "ops": [
+     {
+      "question": "Rename the project?",
+      "t": "ask"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000002000Z-0-8eb8b186723596c9aa66bb29163d295f.json",
+   "id": "8eb8b186723596c9aa66bb29163d295f",
+   "change": {
+    "actor": {
+     "kind": "human",
+     "machine": "laptop",
+     "name": "sam"
+    },
+    "hlc": "2026-12-20T00:00:02.000Z/0",
+    "ops": [
+     {
+      "field": "priority",
+      "t": "set",
+      "ticket": "mt-0002",
+      "value": 2
+     },
+     {
+      "ask": "510183865f9480ef83bb5dfbbb1bbca8/0",
+      "t": "answer",
+      "text": "no"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {
+     "bravo": "2026-12-20T00:00:01.000Z/0"
+    },
+    "v": 1
+   }
+  }
+ ],
+ "queries": [
+  {
+   "q": "inbox",
+   "now_ms": 1797724802000,
+   "expect": {
+    "asks": [
+     "16efc5a216121bed4719f90fb61c17e9/0"
+    ],
+    "conflicts": [
+     "cf-17f1c3038ab2",
+     "cf-5e4c794243aa",
+     "cf-a3dee285d8fd"
+    ],
+    "review": [
+     "mt-0007"
+    ]
+   }
+  },
+  {
+   "q": "cycles",
+   "expect": [
+    {
+     "id": "cf-5e4c794243aa",
+     "members": [
+      "mt-0005",
+      "mt-0006"
+     ]
+    }
+   ]
+  }
+ ]
+}

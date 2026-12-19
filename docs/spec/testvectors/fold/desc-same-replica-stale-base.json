@@ -1,0 +1,143 @@
+{
+ "name": "desc-same-replica-stale-base",
+ "description": "Two agents on one replica edit from the same base (merged cleanly). Then one edits the merged text with base = the last head. The version text of that head is the merged text its writer had, so this is a clean fast-forward, not a spurious overlap.",
+ "story": [
+  "[2026-12-20T00:00:00.000Z] alpha writes 9f6facee as laptop/claude-code#s1 (hlc 2026-12-20T00:00:00.000Z/0): create mt-0001; desc mt-0001 base=null text=\"Goal: fold changes.\\nSteps:\\n- sort\\n- apply\\nDone when tests pass.\\n\"",
+  "[2026-12-20T00:00:01.000Z] alpha writes b2b4dce6 as laptop/claude-code#s2 (hlc 2026-12-20T00:00:01.000Z/0): desc mt-0001 base=9f6facee text=\"Context: see ADR 0007.\\nGoal: fold changes.\\nSteps:\\n- sort\\n- apply\\nDone when tests pass.\\n\"",
+  "[2026-12-20T00:00:02.000Z] alpha writes f06f1a15 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:02.000Z/0): desc mt-0001 base=9f6facee text=\"Goal: fold changes.\\nSteps:\\n- sort\\n- apply\\nDone when vectors pass.\\n\"",
+  "[2026-12-20T00:00:03.000Z] alpha writes 1e9b5b23 as laptop/claude-code#s2 (hlc 2026-12-20T00:00:03.000Z/0): desc mt-0001 base=f06f1a15 text=\"Context: see ADR 0007 and format.md.\\nGoal: fold changes.\\nSteps:\\n- sort\\n- apply\\nDone when vectors pass.\\n\"",
+  "[2026-12-20T00:00:03.000Z] sync alpha <-> bravo"
+ ],
+ "changes": [
+  {
+   "path": "ops/2026-12/20261220T000000000Z-0-9f6faceebee2c1ae778444532b1c7ec8.json",
+   "id": "9f6faceebee2c1ae778444532b1c7ec8",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:00.000Z/0",
+    "ops": [
+     {
+      "t": "create",
+      "ticket": "mt-0001"
+     },
+     {
+      "base": null,
+      "t": "desc",
+      "text": "Goal: fold changes.\nSteps:\n- sort\n- apply\nDone when tests pass.\n",
+      "ticket": "mt-0001"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000001000Z-0-b2b4dce61d4057b66594c76fa70a601f.json",
+   "id": "b2b4dce61d4057b66594c76fa70a601f",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-sonnet-5-5",
+     "name": "claude-code",
+     "session": "s2"
+    },
+    "hlc": "2026-12-20T00:00:01.000Z/0",
+    "ops": [
+     {
+      "base": "9f6faceebee2c1ae778444532b1c7ec8",
+      "t": "desc",
+      "text": "Context: see ADR 0007.\nGoal: fold changes.\nSteps:\n- sort\n- apply\nDone when tests pass.\n",
+      "ticket": "mt-0001"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000002000Z-0-f06f1a1500c9594be7f79c61756f992a.json",
+   "id": "f06f1a1500c9594be7f79c61756f992a",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:02.000Z/0",
+    "ops": [
+     {
+      "base": "9f6faceebee2c1ae778444532b1c7ec8",
+      "t": "desc",
+      "text": "Goal: fold changes.\nSteps:\n- sort\n- apply\nDone when vectors pass.\n",
+      "ticket": "mt-0001"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000003000Z-0-1e9b5b23a7aa2de74f486bbbd7e2e6b1.json",
+   "id": "1e9b5b23a7aa2de74f486bbbd7e2e6b1",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-sonnet-5-5",
+     "name": "claude-code",
+     "session": "s2"
+    },
+    "hlc": "2026-12-20T00:00:03.000Z/0",
+    "ops": [
+     {
+      "base": "f06f1a1500c9594be7f79c61756f992a",
+      "t": "desc",
+      "text": "Context: see ADR 0007 and format.md.\nGoal: fold changes.\nSteps:\n- sort\n- apply\nDone when vectors pass.\n",
+      "ticket": "mt-0001"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  }
+ ],
+ "expect": {
+  "tickets": {
+   "mt-0001": {
+    "created": {
+     "hlc": "2026-12-20T00:00:00.000Z/0",
+     "actor": "laptop/claude-code#s1",
+     "op": "9f6faceebee2c1ae778444532b1c7ec8/0"
+    },
+    "updated": "2026-12-20T00:00:03.000Z/0",
+    "fields": {},
+    "sets": {},
+    "notes": [],
+    "desc": {
+     "text": "Context: see ADR 0007 and format.md.\nGoal: fold changes.\nSteps:\n- sort\n- apply\nDone when vectors pass.\n",
+     "head": "1e9b5b23a7aa2de74f486bbbd7e2e6b1"
+    },
+    "claim": {
+     "holder": null,
+     "lost": []
+    },
+    "conflicts": []
+   }
+  },
+  "config": {},
+  "asks": {}
+ }
+}

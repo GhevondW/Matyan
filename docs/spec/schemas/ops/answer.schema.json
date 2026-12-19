@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Matyan v1 op `answer`: the human's answer to an ask (8.8)",
+  "type": "object",
+  "required": [
+    "t",
+    "ask",
+    "text"
+  ],
+  "properties": {
+    "t": {
+      "const": "answer"
+    },
+    "ask": {
+      "$ref": "../defs.schema.json#/$defs/opId"
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "description": "1 to 4,096 UTF-8 bytes."
+    }
+  },
+  "not": {
+    "required": [
+      "ticket"
+    ],
+    "description": "format.md 7: project ops have no ticket."
+  },
+  "$comment": "Unknown keys are allowed (format.md 7: kept and ignored)."
+}

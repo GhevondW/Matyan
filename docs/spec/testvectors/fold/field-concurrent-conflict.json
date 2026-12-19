@@ -1,0 +1,157 @@
+{
+ "name": "field-concurrent-conflict",
+ "description": "Two replicas set status concurrently to different values: one field conflict; the later in total order (bravo, same HLC, replica bytes) is kept. Changes use the minimal seen vector.",
+ "story": [
+  "[2026-12-20T00:00:00.000Z] alpha writes 3bb95e95 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:00.000Z/0): create mt-0001; set mt-0001 title=\"Fold engine\"; set mt-0001 status=\"todo\"",
+  "[2026-12-20T00:00:01.000Z] sync alpha <-> bravo",
+  "[2026-12-20T00:00:02.000Z] alpha writes 8e1bca81 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:02.000Z/0): set mt-0001 status=\"in_progress\"",
+  "[2026-12-20T00:00:02.000Z] bravo writes b308498f as desktop/claude-code#s7 (hlc 2026-12-20T00:00:02.000Z/0): set mt-0001 status=\"blocked\"",
+  "[2026-12-20T00:00:02.000Z] sync alpha <-> bravo"
+ ],
+ "changes": [
+  {
+   "path": "ops/2026-12/20261220T000000000Z-0-3bb95e95258e3869c22d4bc9f43edf16.json",
+   "id": "3bb95e95258e3869c22d4bc9f43edf16",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:00.000Z/0",
+    "ops": [
+     {
+      "t": "create",
+      "ticket": "mt-0001"
+     },
+     {
+      "field": "title",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "Fold engine"
+     },
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "todo"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000002000Z-0-8e1bca8169e0bfc1cbb1bb004e1b8c03.json",
+   "id": "8e1bca8169e0bfc1cbb1bb004e1b8c03",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:02.000Z/0",
+    "ops": [
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "in_progress"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000002000Z-0-b308498f878b40bab6d67260d525f4f6.json",
+   "id": "b308498f878b40bab6d67260d525f4f6",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "desktop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s7"
+    },
+    "hlc": "2026-12-20T00:00:02.000Z/0",
+    "ops": [
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "blocked"
+     }
+    ],
+    "replica": "bravo",
+    "seen": {
+     "alpha": "2026-12-20T00:00:00.000Z/0"
+    },
+    "v": 1
+   }
+  }
+ ],
+ "expect": {
+  "tickets": {
+   "mt-0001": {
+    "created": {
+     "hlc": "2026-12-20T00:00:00.000Z/0",
+     "actor": "laptop/claude-code#s1",
+     "op": "3bb95e95258e3869c22d4bc9f43edf16/0"
+    },
+    "updated": "2026-12-20T00:00:02.000Z/0",
+    "fields": {
+     "title": {
+      "value": "Fold engine",
+      "op": "3bb95e95258e3869c22d4bc9f43edf16/1"
+     },
+     "status": {
+      "value": "blocked",
+      "op": "b308498f878b40bab6d67260d525f4f6/0"
+     }
+    },
+    "sets": {},
+    "notes": [],
+    "desc": {
+     "text": "",
+     "head": null
+    },
+    "claim": {
+     "holder": null,
+     "lost": []
+    },
+    "conflicts": [
+     {
+      "id": "cf-f15beaea62b7",
+      "kind": "field",
+      "candidates": [
+       {
+        "op": "8e1bca8169e0bfc1cbb1bb004e1b8c03/0",
+        "hlc": "2026-12-20T00:00:02.000Z/0",
+        "actor": "laptop/claude-code#s1",
+        "value": "in_progress"
+       },
+       {
+        "op": "b308498f878b40bab6d67260d525f4f6/0",
+        "hlc": "2026-12-20T00:00:02.000Z/0",
+        "actor": "desktop/claude-code#s7",
+        "value": "blocked"
+       }
+      ],
+      "result": "b308498f878b40bab6d67260d525f4f6/0",
+      "resolved_by": null,
+      "field": "status"
+     }
+    ]
+   }
+  },
+  "config": {},
+  "asks": {}
+ }
+}

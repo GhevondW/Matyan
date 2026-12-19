@@ -1,0 +1,211 @@
+{
+ "name": "field-late-concurrent-write",
+ "description": "Charlie's concurrent write arrives late and sorts between the two earlier ones. The fold, over the whole set, records the conflicts bug/chore and chore/task; the conflict bug/task that alpha and bravo saw before the last sync no longer exists.",
+ "story": [
+  "[2026-12-20T00:00:00.000Z] alpha writes 3bb95e95 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:00.000Z/0): create mt-0001; set mt-0001 title=\"Fold engine\"; set mt-0001 status=\"todo\"",
+  "[2026-12-20T00:00:01.000Z] sync alpha <-> bravo <-> charlie",
+  "[2026-12-20T00:00:02.000Z] alpha writes 50b7320a as laptop/claude-code#s1 (hlc 2026-12-20T00:00:02.000Z/0): set mt-0001 type=\"bug\"",
+  "[2026-12-20T00:00:02.500Z] bravo writes aef1d68e as desktop/claude-code#s7 (hlc 2026-12-20T00:00:02.500Z/0): set mt-0001 type=\"task\"",
+  "[2026-12-20T00:00:02.500Z] charlie writes 988e562a as ci/matyan-bot#run42 (hlc 2026-12-20T00:00:02.100Z/0): set mt-0001 type=\"chore\"",
+  "[2026-12-20T00:00:02.500Z] sync alpha <-> bravo",
+  "[2026-12-20T00:00:02.500Z] alpha and bravo now see one conflict, between bug and task",
+  "[2026-12-20T00:00:03.500Z] sync alpha <-> bravo <-> charlie"
+ ],
+ "changes": [
+  {
+   "path": "ops/2026-12/20261220T000000000Z-0-3bb95e95258e3869c22d4bc9f43edf16.json",
+   "id": "3bb95e95258e3869c22d4bc9f43edf16",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:00.000Z/0",
+    "ops": [
+     {
+      "t": "create",
+      "ticket": "mt-0001"
+     },
+     {
+      "field": "title",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "Fold engine"
+     },
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "todo"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000002000Z-0-50b7320ac756b6a208f42cf63850d82b.json",
+   "id": "50b7320ac756b6a208f42cf63850d82b",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:02.000Z/0",
+    "ops": [
+     {
+      "field": "type",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "bug"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000002500Z-0-aef1d68e6761f24437b58e5d7eb4ce60.json",
+   "id": "aef1d68e6761f24437b58e5d7eb4ce60",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "desktop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s7"
+    },
+    "hlc": "2026-12-20T00:00:02.500Z/0",
+    "ops": [
+     {
+      "field": "type",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "task"
+     }
+    ],
+    "replica": "bravo",
+    "seen": {
+     "alpha": "2026-12-20T00:00:00.000Z/0"
+    },
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000002100Z-0-988e562afbaed0e1aa5611d2ecadf757.json",
+   "id": "988e562afbaed0e1aa5611d2ecadf757",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "ci",
+     "name": "matyan-bot",
+     "session": "run42"
+    },
+    "hlc": "2026-12-20T00:00:02.100Z/0",
+    "ops": [
+     {
+      "field": "type",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "chore"
+     }
+    ],
+    "replica": "charlie",
+    "seen": {
+     "alpha": "2026-12-20T00:00:00.000Z/0"
+    },
+    "v": 1
+   }
+  }
+ ],
+ "expect": {
+  "tickets": {
+   "mt-0001": {
+    "created": {
+     "hlc": "2026-12-20T00:00:00.000Z/0",
+     "actor": "laptop/claude-code#s1",
+     "op": "3bb95e95258e3869c22d4bc9f43edf16/0"
+    },
+    "updated": "2026-12-20T00:00:02.500Z/0",
+    "fields": {
+     "title": {
+      "value": "Fold engine",
+      "op": "3bb95e95258e3869c22d4bc9f43edf16/1"
+     },
+     "status": {
+      "value": "todo",
+      "op": "3bb95e95258e3869c22d4bc9f43edf16/2"
+     },
+     "type": {
+      "value": "task",
+      "op": "aef1d68e6761f24437b58e5d7eb4ce60/0"
+     }
+    },
+    "sets": {},
+    "notes": [],
+    "desc": {
+     "text": "",
+     "head": null
+    },
+    "claim": {
+     "holder": null,
+     "lost": []
+    },
+    "conflicts": [
+     {
+      "id": "cf-08791542717a",
+      "kind": "field",
+      "candidates": [
+       {
+        "op": "988e562afbaed0e1aa5611d2ecadf757/0",
+        "hlc": "2026-12-20T00:00:02.100Z/0",
+        "actor": "ci/matyan-bot#run42",
+        "value": "chore"
+       },
+       {
+        "op": "aef1d68e6761f24437b58e5d7eb4ce60/0",
+        "hlc": "2026-12-20T00:00:02.500Z/0",
+        "actor": "desktop/claude-code#s7",
+        "value": "task"
+       }
+      ],
+      "result": "aef1d68e6761f24437b58e5d7eb4ce60/0",
+      "resolved_by": null,
+      "field": "type"
+     },
+     {
+      "id": "cf-e80c07edddb8",
+      "kind": "field",
+      "candidates": [
+       {
+        "op": "50b7320ac756b6a208f42cf63850d82b/0",
+        "hlc": "2026-12-20T00:00:02.000Z/0",
+        "actor": "laptop/claude-code#s1",
+        "value": "bug"
+       },
+       {
+        "op": "988e562afbaed0e1aa5611d2ecadf757/0",
+        "hlc": "2026-12-20T00:00:02.100Z/0",
+        "actor": "ci/matyan-bot#run42",
+        "value": "chore"
+       }
+      ],
+      "result": "988e562afbaed0e1aa5611d2ecadf757/0",
+      "resolved_by": null,
+      "field": "type"
+     }
+    ]
+   }
+  },
+  "config": {},
+  "asks": {}
+ }
+}

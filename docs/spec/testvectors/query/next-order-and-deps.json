@@ -1,0 +1,348 @@
+{
+ "name": "next-order-and-deps",
+ "description": "Ready work: category todo (unset status = default_status todo), not deleted, every dep deleted or done (an unknown dep blocks). Order: priority (unset after 4), then created; tickets created in one change keep their array order.",
+ "story": [
+  "[2026-12-20T00:00:00.000Z] alpha writes ad45da9b as laptop/claude-code#s1 (hlc 2026-12-20T00:00:00.000Z/0): create mt-0001; set mt-0001 title=\"Ticket 1\"; set mt-0001 status=\"todo\"; set mt-0001 priority=2; create mt-0002; set mt-0002 title=\"Ticket 2\"; set mt-0002 status=\"todo\"; set mt-0002 priority=0; create mt-0003; set mt-0003 title=\"Ticket 3\"; set mt-0003 status=\"todo\"; create mt-0004; set mt-0004 title=\"Ticket 4\"; set mt-0004 status=\"todo\"; set mt-0004 priority=4; create mt-0005; set mt-0005 title=\"Ticket 5\"; set mt-0005 status=\"todo\"; set mt-0005 priority=0",
+  "[2026-12-20T00:00:01.000Z] alpha writes 3f35a51f as laptop/claude-code#s1 (hlc 2026-12-20T00:00:01.000Z/0): create mt-0006; set mt-0006 title=\"Later P0\"; set mt-0006 priority=0",
+  "[2026-12-20T00:00:02.000Z] alpha writes 1ef2b98a as laptop/claude-code#s1 (hlc 2026-12-20T00:00:02.000Z/0): create mt-0007; set mt-0007 status=\"in_progress\"; create mt-0008; set mt-0008 status=\"review\"; create mt-0009; set mt-0009 status=\"done\"; create mt-0010; set mt-0010 deleted=true; create mt-0011; set mt-0011 status=\"todo\"; set mt-0011 deleted=true",
+  "[2026-12-20T00:00:03.000Z] alpha writes 05ddebfe as laptop/claude-code#s1 (hlc 2026-12-20T00:00:03.000Z/0): create mt-0012; add mt-0012 deps=\"mt-0009\"; add mt-0012 deps=\"mt-0010\"; create mt-0013; add mt-0013 deps=\"mt-0007\"; create mt-0014; add mt-0014 deps=\"mt-zzzz\"; create mt-0015; add mt-0015 deps=\"mt-0009\"; set mt-0015 status=\"blocked\"; create mt-0016; set mt-0016 status=\"cancelled\"; add mt-0016 deps=\"mt-0009\""
+ ],
+ "changes": [
+  {
+   "path": "ops/2026-12/20261220T000000000Z-0-ad45da9bf791428792d4db18b29d7942.json",
+   "id": "ad45da9bf791428792d4db18b29d7942",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:00.000Z/0",
+    "ops": [
+     {
+      "t": "create",
+      "ticket": "mt-0001"
+     },
+     {
+      "field": "title",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "Ticket 1"
+     },
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "todo"
+     },
+     {
+      "field": "priority",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": 2
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0002"
+     },
+     {
+      "field": "title",
+      "t": "set",
+      "ticket": "mt-0002",
+      "value": "Ticket 2"
+     },
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0002",
+      "value": "todo"
+     },
+     {
+      "field": "priority",
+      "t": "set",
+      "ticket": "mt-0002",
+      "value": 0
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0003"
+     },
+     {
+      "field": "title",
+      "t": "set",
+      "ticket": "mt-0003",
+      "value": "Ticket 3"
+     },
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0003",
+      "value": "todo"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0004"
+     },
+     {
+      "field": "title",
+      "t": "set",
+      "ticket": "mt-0004",
+      "value": "Ticket 4"
+     },
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0004",
+      "value": "todo"
+     },
+     {
+      "field": "priority",
+      "t": "set",
+      "ticket": "mt-0004",
+      "value": 4
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0005"
+     },
+     {
+      "field": "title",
+      "t": "set",
+      "ticket": "mt-0005",
+      "value": "Ticket 5"
+     },
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0005",
+      "value": "todo"
+     },
+     {
+      "field": "priority",
+      "t": "set",
+      "ticket": "mt-0005",
+      "value": 0
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000001000Z-0-3f35a51f48102ed38063fa3ae21ecef9.json",
+   "id": "3f35a51f48102ed38063fa3ae21ecef9",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:01.000Z/0",
+    "ops": [
+     {
+      "t": "create",
+      "ticket": "mt-0006"
+     },
+     {
+      "field": "title",
+      "t": "set",
+      "ticket": "mt-0006",
+      "value": "Later P0"
+     },
+     {
+      "field": "priority",
+      "t": "set",
+      "ticket": "mt-0006",
+      "value": 0
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000002000Z-0-1ef2b98a8e7c2692a8571549c5f6a094.json",
+   "id": "1ef2b98a8e7c2692a8571549c5f6a094",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:02.000Z/0",
+    "ops": [
+     {
+      "t": "create",
+      "ticket": "mt-0007"
+     },
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0007",
+      "value": "in_progress"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0008"
+     },
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0008",
+      "value": "review"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0009"
+     },
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0009",
+      "value": "done"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0010"
+     },
+     {
+      "field": "deleted",
+      "t": "set",
+      "ticket": "mt-0010",
+      "value": true
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0011"
+     },
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0011",
+      "value": "todo"
+     },
+     {
+      "field": "deleted",
+      "t": "set",
+      "ticket": "mt-0011",
+      "value": true
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000003000Z-0-05ddebfee454200ab52c4e94bb8785cf.json",
+   "id": "05ddebfee454200ab52c4e94bb8785cf",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:03.000Z/0",
+    "ops": [
+     {
+      "t": "create",
+      "ticket": "mt-0012"
+     },
+     {
+      "field": "deps",
+      "t": "add",
+      "ticket": "mt-0012",
+      "value": "mt-0009"
+     },
+     {
+      "field": "deps",
+      "t": "add",
+      "ticket": "mt-0012",
+      "value": "mt-0010"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0013"
+     },
+     {
+      "field": "deps",
+      "t": "add",
+      "ticket": "mt-0013",
+      "value": "mt-0007"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0014"
+     },
+     {
+      "field": "deps",
+      "t": "add",
+      "ticket": "mt-0014",
+      "value": "mt-zzzz"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0015"
+     },
+     {
+      "field": "deps",
+      "t": "add",
+      "ticket": "mt-0015",
+      "value": "mt-0009"
+     },
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0015",
+      "value": "blocked"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0016"
+     },
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0016",
+      "value": "cancelled"
+     },
+     {
+      "field": "deps",
+      "t": "add",
+      "ticket": "mt-0016",
+      "value": "mt-0009"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  }
+ ],
+ "queries": [
+  {
+   "q": "next",
+   "now_ms": 1797724860000,
+   "actor": "laptop/claude-code#s1",
+   "expect": [
+    "mt-0002",
+    "mt-0005",
+    "mt-0006",
+    "mt-0001",
+    "mt-0004",
+    "mt-0003",
+    "mt-0012"
+   ]
+  }
+ ]
+}

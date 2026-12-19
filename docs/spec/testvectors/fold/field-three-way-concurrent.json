@@ -1,0 +1,238 @@
+{
+ "name": "field-three-way-concurrent",
+ "description": "Three concurrent writes give two pairwise conflicts (each new write against the current winner). One informed write resolves both.",
+ "story": [
+  "[2026-12-20T00:00:00.000Z] alpha writes 3bb95e95 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:00.000Z/0): create mt-0001; set mt-0001 title=\"Fold engine\"; set mt-0001 status=\"todo\"",
+  "[2026-12-20T00:00:01.000Z] sync alpha <-> bravo <-> charlie",
+  "[2026-12-20T00:00:01.000Z] alpha writes b22d7f49 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:01.000Z/0): set mt-0001 priority=1",
+  "[2026-12-20T00:00:01.000Z] bravo writes 3a1f258c as desktop/claude-code#s7 (hlc 2026-12-20T00:00:01.000Z/0): set mt-0001 priority=2",
+  "[2026-12-20T00:00:01.000Z] charlie writes 09d5216f as ci/matyan-bot#run42 (hlc 2026-12-20T00:00:01.000Z/0): set mt-0001 priority=3",
+  "[2026-12-20T00:00:01.000Z] sync alpha <-> bravo <-> charlie",
+  "[2026-12-20T00:00:02.000Z] charlie writes 876533fe as ci/matyan-bot#run42 (hlc 2026-12-20T00:00:02.000Z/0): set mt-0001 priority=0",
+  "[2026-12-20T00:00:02.000Z] sync alpha <-> bravo <-> charlie"
+ ],
+ "changes": [
+  {
+   "path": "ops/2026-12/20261220T000000000Z-0-3bb95e95258e3869c22d4bc9f43edf16.json",
+   "id": "3bb95e95258e3869c22d4bc9f43edf16",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:00.000Z/0",
+    "ops": [
+     {
+      "t": "create",
+      "ticket": "mt-0001"
+     },
+     {
+      "field": "title",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "Fold engine"
+     },
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "todo"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000001000Z-0-b22d7f49b153b749b4a66d2c649cd5e7.json",
+   "id": "b22d7f49b153b749b4a66d2c649cd5e7",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:01.000Z/0",
+    "ops": [
+     {
+      "field": "priority",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": 1
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000001000Z-0-3a1f258c76fa19fba023af6ca3cbb536.json",
+   "id": "3a1f258c76fa19fba023af6ca3cbb536",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "desktop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s7"
+    },
+    "hlc": "2026-12-20T00:00:01.000Z/0",
+    "ops": [
+     {
+      "field": "priority",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": 2
+     }
+    ],
+    "replica": "bravo",
+    "seen": {
+     "alpha": "2026-12-20T00:00:00.000Z/0"
+    },
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000001000Z-0-09d5216fab38d1d181f0b28827e48109.json",
+   "id": "09d5216fab38d1d181f0b28827e48109",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "ci",
+     "name": "matyan-bot",
+     "session": "run42"
+    },
+    "hlc": "2026-12-20T00:00:01.000Z/0",
+    "ops": [
+     {
+      "field": "priority",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": 3
+     }
+    ],
+    "replica": "charlie",
+    "seen": {
+     "alpha": "2026-12-20T00:00:00.000Z/0"
+    },
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000002000Z-0-876533fe7f11d846716f83fed279c6ee.json",
+   "id": "876533fe7f11d846716f83fed279c6ee",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "ci",
+     "name": "matyan-bot",
+     "session": "run42"
+    },
+    "hlc": "2026-12-20T00:00:02.000Z/0",
+    "ops": [
+     {
+      "field": "priority",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": 0
+     }
+    ],
+    "replica": "charlie",
+    "seen": {
+     "alpha": "2026-12-20T00:00:01.000Z/0",
+     "bravo": "2026-12-20T00:00:01.000Z/0"
+    },
+    "v": 1
+   }
+  }
+ ],
+ "expect": {
+  "tickets": {
+   "mt-0001": {
+    "created": {
+     "hlc": "2026-12-20T00:00:00.000Z/0",
+     "actor": "laptop/claude-code#s1",
+     "op": "3bb95e95258e3869c22d4bc9f43edf16/0"
+    },
+    "updated": "2026-12-20T00:00:02.000Z/0",
+    "fields": {
+     "title": {
+      "value": "Fold engine",
+      "op": "3bb95e95258e3869c22d4bc9f43edf16/1"
+     },
+     "status": {
+      "value": "todo",
+      "op": "3bb95e95258e3869c22d4bc9f43edf16/2"
+     },
+     "priority": {
+      "value": 0,
+      "op": "876533fe7f11d846716f83fed279c6ee/0"
+     }
+    },
+    "sets": {},
+    "notes": [],
+    "desc": {
+     "text": "",
+     "head": null
+    },
+    "claim": {
+     "holder": null,
+     "lost": []
+    },
+    "conflicts": [
+     {
+      "id": "cf-8f1c74c2b2be",
+      "kind": "field",
+      "candidates": [
+       {
+        "op": "3a1f258c76fa19fba023af6ca3cbb536/0",
+        "hlc": "2026-12-20T00:00:01.000Z/0",
+        "actor": "desktop/claude-code#s7",
+        "value": 2
+       },
+       {
+        "op": "09d5216fab38d1d181f0b28827e48109/0",
+        "hlc": "2026-12-20T00:00:01.000Z/0",
+        "actor": "ci/matyan-bot#run42",
+        "value": 3
+       }
+      ],
+      "result": "09d5216fab38d1d181f0b28827e48109/0",
+      "resolved_by": "876533fe7f11d846716f83fed279c6ee/0",
+      "field": "priority"
+     },
+     {
+      "id": "cf-92876c3f1d36",
+      "kind": "field",
+      "candidates": [
+       {
+        "op": "b22d7f49b153b749b4a66d2c649cd5e7/0",
+        "hlc": "2026-12-20T00:00:01.000Z/0",
+        "actor": "laptop/claude-code#s1",
+        "value": 1
+       },
+       {
+        "op": "3a1f258c76fa19fba023af6ca3cbb536/0",
+        "hlc": "2026-12-20T00:00:01.000Z/0",
+        "actor": "desktop/claude-code#s7",
+        "value": 2
+       }
+      ],
+      "result": "3a1f258c76fa19fba023af6ca3cbb536/0",
+      "resolved_by": "876533fe7f11d846716f83fed279c6ee/0",
+      "field": "priority"
+     }
+    ]
+   }
+  },
+  "config": {},
+  "asks": {}
+ }
+}

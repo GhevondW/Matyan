@@ -1,0 +1,183 @@
+{
+ "name": "delete-restore-resolves",
+ "description": "Restoring the ticket (set deleted = false, informed) resolves the delete conflict implicitly.",
+ "story": [
+  "[2026-12-20T00:00:00.000Z] alpha writes 3bb95e95 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:00.000Z/0): create mt-0001; set mt-0001 title=\"Fold engine\"; set mt-0001 status=\"todo\"",
+  "[2026-12-20T00:00:01.000Z] sync alpha <-> bravo",
+  "[2026-12-20T00:00:02.000Z] alpha writes 30c48cc0 as laptop/sam (hlc 2026-12-20T00:00:02.000Z/0): set mt-0001 deleted=true",
+  "[2026-12-20T00:00:02.000Z] bravo writes 87d2b06e as desktop/claude-code#s7 (hlc 2026-12-20T00:00:02.000Z/0): set mt-0001 status=\"in_progress\"",
+  "[2026-12-20T00:00:02.000Z] sync alpha <-> bravo",
+  "[2026-12-20T00:00:03.000Z] alpha writes d5fe2bc1 as laptop/sam (hlc 2026-12-20T00:00:03.000Z/0): set mt-0001 deleted=false",
+  "[2026-12-20T00:00:03.000Z] sync alpha <-> bravo"
+ ],
+ "changes": [
+  {
+   "path": "ops/2026-12/20261220T000000000Z-0-3bb95e95258e3869c22d4bc9f43edf16.json",
+   "id": "3bb95e95258e3869c22d4bc9f43edf16",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:00.000Z/0",
+    "ops": [
+     {
+      "t": "create",
+      "ticket": "mt-0001"
+     },
+     {
+      "field": "title",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "Fold engine"
+     },
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "todo"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000002000Z-0-30c48cc017d8faa6ab107afadb3833a7.json",
+   "id": "30c48cc017d8faa6ab107afadb3833a7",
+   "change": {
+    "actor": {
+     "kind": "human",
+     "machine": "laptop",
+     "name": "sam"
+    },
+    "hlc": "2026-12-20T00:00:02.000Z/0",
+    "ops": [
+     {
+      "field": "deleted",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": true
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000002000Z-0-87d2b06e2d2387370960d86d9318e434.json",
+   "id": "87d2b06e2d2387370960d86d9318e434",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "desktop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s7"
+    },
+    "hlc": "2026-12-20T00:00:02.000Z/0",
+    "ops": [
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "in_progress"
+     }
+    ],
+    "replica": "bravo",
+    "seen": {
+     "alpha": "2026-12-20T00:00:00.000Z/0"
+    },
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000003000Z-0-d5fe2bc10cb3a7e45b5cfaab89a8b74d.json",
+   "id": "d5fe2bc10cb3a7e45b5cfaab89a8b74d",
+   "change": {
+    "actor": {
+     "kind": "human",
+     "machine": "laptop",
+     "name": "sam"
+    },
+    "hlc": "2026-12-20T00:00:03.000Z/0",
+    "ops": [
+     {
+      "field": "deleted",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": false
+     }
+    ],
+    "replica": "alpha",
+    "seen": {
+     "bravo": "2026-12-20T00:00:02.000Z/0"
+    },
+    "v": 1
+   }
+  }
+ ],
+ "expect": {
+  "tickets": {
+   "mt-0001": {
+    "created": {
+     "hlc": "2026-12-20T00:00:00.000Z/0",
+     "actor": "laptop/claude-code#s1",
+     "op": "3bb95e95258e3869c22d4bc9f43edf16/0"
+    },
+    "updated": "2026-12-20T00:00:03.000Z/0",
+    "fields": {
+     "title": {
+      "value": "Fold engine",
+      "op": "3bb95e95258e3869c22d4bc9f43edf16/1"
+     },
+     "status": {
+      "value": "in_progress",
+      "op": "87d2b06e2d2387370960d86d9318e434/0"
+     },
+     "deleted": {
+      "value": false,
+      "op": "d5fe2bc10cb3a7e45b5cfaab89a8b74d/0"
+     }
+    },
+    "sets": {},
+    "notes": [],
+    "desc": {
+     "text": "",
+     "head": null
+    },
+    "claim": {
+     "holder": null,
+     "lost": []
+    },
+    "conflicts": [
+     {
+      "id": "cf-2958759450a7",
+      "kind": "delete",
+      "candidates": [
+       {
+        "op": "30c48cc017d8faa6ab107afadb3833a7/0",
+        "hlc": "2026-12-20T00:00:02.000Z/0",
+        "actor": "laptop/sam"
+       },
+       {
+        "op": "87d2b06e2d2387370960d86d9318e434/0",
+        "hlc": "2026-12-20T00:00:02.000Z/0",
+        "actor": "desktop/claude-code#s7"
+       }
+      ],
+      "result": "30c48cc017d8faa6ab107afadb3833a7/0",
+      "resolved_by": "d5fe2bc10cb3a7e45b5cfaab89a8b74d/0"
+     }
+    ]
+   }
+  },
+  "config": {},
+  "asks": {}
+ }
+}

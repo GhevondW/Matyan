@@ -1,0 +1,204 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Matyan v1 op `config`: a project setting, last writer wins (8.8, 9)",
+  "type": "object",
+  "required": [
+    "t",
+    "key",
+    "value"
+  ],
+  "properties": {
+    "t": {
+      "const": "config"
+    },
+    "key": {
+      "$ref": "../defs.schema.json#/$defs/configKey"
+    },
+    "value": true
+  },
+  "not": {
+    "required": [
+      "ticket"
+    ],
+    "description": "format.md 7: project ops have no ticket."
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "key": {
+            "const": "statuses"
+          }
+        },
+        "required": [
+          "key"
+        ]
+      },
+      "then": {
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "name",
+                    "category"
+                  ],
+                  "properties": {
+                    "name": {
+                      "$ref": "../defs.schema.json#/$defs/name"
+                    },
+                    "category": {
+                      "$ref": "../defs.schema.json#/$defs/category"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "key": {
+            "const": "default_status"
+          }
+        },
+        "required": [
+          "key"
+        ]
+      },
+      "then": {
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "../defs.schema.json#/$defs/name"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "key": {
+            "const": "human_only"
+          }
+        },
+        "required": [
+          "key"
+        ]
+      },
+      "then": {
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "../defs.schema.json#/$defs/name"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "key": {
+            "const": "lease_s"
+          }
+        },
+        "required": [
+          "key"
+        ]
+      },
+      "then": {
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "integer",
+                "minimum": 60,
+                "maximum": 86400
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "key": {
+            "const": "sync_before_claim"
+          }
+        },
+        "required": [
+          "key"
+        ]
+      },
+      "then": {
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "key": {
+            "const": "context"
+          }
+        },
+        "required": [
+          "key"
+        ]
+      },
+      "then": {
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "$comment": "Unknown keys are allowed (format.md 7: kept and ignored)."
+}

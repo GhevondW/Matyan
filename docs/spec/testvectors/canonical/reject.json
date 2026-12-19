@@ -1,0 +1,234 @@
+{
+ "cases": [
+  {
+   "input_hex": "22c32822",
+   "name": "not UTF-8",
+   "error": "encoding"
+  },
+  {
+   "input_hex": "22c0af22",
+   "name": "overlong encoding",
+   "error": "encoding"
+  },
+  {
+   "input_hex": "22eda08022",
+   "name": "UTF-8 encoded surrogate",
+   "error": "encoding"
+  },
+  {
+   "input_hex": "22e28222",
+   "name": "truncated sequence",
+   "error": "encoding"
+  },
+  {
+   "input_hex": "22ff22",
+   "name": "0xFF byte",
+   "error": "encoding"
+  },
+  {
+   "input": "\"\\ud800\"",
+   "name": "lone high surrogate escape",
+   "error": "encoding"
+  },
+  {
+   "input": "\"\\udc00\"",
+   "name": "lone low surrogate escape",
+   "error": "encoding"
+  },
+  {
+   "input": "\"\\ud800\\u0041\"",
+   "name": "high surrogate escape followed by a non-surrogate",
+   "error": "encoding"
+  },
+  {
+   "input": "﻿{}",
+   "name": "byte-order mark",
+   "error": "syntax"
+  },
+  {
+   "input": "",
+   "name": "empty input",
+   "error": "syntax"
+  },
+  {
+   "input": " \n",
+   "name": "only whitespace",
+   "error": "syntax"
+  },
+  {
+   "input": "{",
+   "name": "unterminated object",
+   "error": "syntax"
+  },
+  {
+   "input": "[1,]",
+   "name": "trailing comma in array",
+   "error": "syntax"
+  },
+  {
+   "input": "{\"a\":1,}",
+   "name": "trailing comma in object",
+   "error": "syntax"
+  },
+  {
+   "input": "01",
+   "name": "leading zero",
+   "error": "syntax"
+  },
+  {
+   "input": "+1",
+   "name": "plus sign",
+   "error": "syntax"
+  },
+  {
+   "input": "1.",
+   "name": "fraction without digits",
+   "error": "syntax"
+  },
+  {
+   "input": ".5",
+   "name": "leading dot",
+   "error": "syntax"
+  },
+  {
+   "input": "NaN",
+   "name": "NaN",
+   "error": "syntax"
+  },
+  {
+   "input": "Infinity",
+   "name": "Infinity",
+   "error": "syntax"
+  },
+  {
+   "input": "'a'",
+   "name": "single quotes",
+   "error": "syntax"
+  },
+  {
+   "input": "\"a\u0001b\"",
+   "name": "raw control character in a string",
+   "error": "syntax"
+  },
+  {
+   "input": "\"a\nb\"",
+   "name": "raw line feed in a string",
+   "error": "syntax"
+  },
+  {
+   "input": "{}{}",
+   "name": "two values",
+   "error": "syntax"
+  },
+  {
+   "input": "tru",
+   "name": "truncated literal",
+   "error": "syntax"
+  },
+  {
+   "input": "\"\\x41\"",
+   "name": "unknown escape",
+   "error": "syntax"
+  },
+  {
+   "input": "\"\\u00e\"",
+   "name": "short unicode escape",
+   "error": "syntax"
+  },
+  {
+   "input": "{a:1}",
+   "name": "unquoted key",
+   "error": "syntax"
+  },
+  {
+   "input": "{} // x",
+   "name": "comment",
+   "error": "syntax"
+  },
+  {
+   "input": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]",
+   "name": "65 levels of nesting",
+   "error": "depth"
+  },
+  {
+   "input": "{\"a\":1,\"a\":1}",
+   "name": "duplicate key",
+   "error": "duplicate_key"
+  },
+  {
+   "input": "{\"a\":1,\"\\u0061\":2}",
+   "name": "duplicate key after unescaping",
+   "error": "duplicate_key"
+  },
+  {
+   "input": "{\"x\":{\"k\":1,\"k\":2}}",
+   "name": "nested duplicate key",
+   "error": "duplicate_key"
+  },
+  {
+   "input": "{\"é\":1}",
+   "name": "non-ASCII key",
+   "error": "key"
+  },
+  {
+   "input": "{\"\\u00e9\":1}",
+   "name": "escaped non-ASCII key",
+   "error": "key"
+  },
+  {
+   "input": "1.0",
+   "name": "integral fraction",
+   "error": "number"
+  },
+  {
+   "input": "1.5",
+   "name": "fraction",
+   "error": "number"
+  },
+  {
+   "input": "1e2",
+   "name": "exponent",
+   "error": "number"
+  },
+  {
+   "input": "1E2",
+   "name": "uppercase exponent",
+   "error": "number"
+  },
+  {
+   "input": "0e0",
+   "name": "zero with exponent",
+   "error": "number"
+  },
+  {
+   "input": "-0",
+   "name": "negative zero",
+   "error": "number"
+  },
+  {
+   "input": "-0.0",
+   "name": "negative zero fraction",
+   "error": "number"
+  },
+  {
+   "input": "9007199254740992",
+   "name": "above max safe integer",
+   "error": "number"
+  },
+  {
+   "input": "-9007199254740992",
+   "name": "below min safe integer",
+   "error": "number"
+  },
+  {
+   "input": "12345678901234567890",
+   "name": "huge integer",
+   "error": "number"
+  },
+  {
+   "input": "1e400",
+   "name": "huge exponent",
+   "error": "number"
+  }
+ ]
+}

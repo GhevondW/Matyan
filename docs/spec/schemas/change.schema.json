@@ -1,0 +1,285 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Matyan data format v1: a change file's object (format.md 4.2)",
+  "description": "A change file holds the canonical JSON of this object plus one LF. See README.md for what this schema cannot express.",
+  "type": "object",
+  "required": [
+    "v",
+    "hlc",
+    "replica",
+    "actor",
+    "seen",
+    "ops"
+  ],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "hlc": {
+      "$ref": "defs.schema.json#/$defs/hlc"
+    },
+    "replica": {
+      "$ref": "defs.schema.json#/$defs/replicaId"
+    },
+    "actor": {
+      "type": "object",
+      "required": [
+        "kind",
+        "name",
+        "machine"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "human",
+            "agent"
+          ]
+        },
+        "name": {
+          "$ref": "defs.schema.json#/$defs/actorText"
+        },
+        "machine": {
+          "$ref": "defs.schema.json#/$defs/actorText"
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "session": {
+          "$ref": "defs.schema.json#/$defs/actorText"
+        },
+        "via": {
+          "type": "string",
+          "description": "Informational, e.g. view (4.2)."
+        }
+      }
+    },
+    "seen": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "defs.schema.json#/$defs/replicaId"
+      },
+      "additionalProperties": {
+        "$ref": "defs.schema.json#/$defs/hlc"
+      }
+    },
+    "ops": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1000,
+      "items": {
+        "$ref": "#/$defs/op"
+      }
+    }
+  },
+  "$defs": {
+    "op": {
+      "type": "object",
+      "required": [
+        "t"
+      ],
+      "properties": {
+        "t": {
+          "enum": [
+            "create",
+            "set",
+            "add",
+            "remove",
+            "desc",
+            "note",
+            "claim",
+            "release",
+            "resolve",
+            "ask",
+            "answer",
+            "config"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "t": {
+                "const": "create"
+              }
+            },
+            "required": [
+              "t"
+            ]
+          },
+          "then": {
+            "$ref": "ops/create.schema.json"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "t": {
+                "const": "set"
+              }
+            },
+            "required": [
+              "t"
+            ]
+          },
+          "then": {
+            "$ref": "ops/set.schema.json"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "t": {
+                "const": "add"
+              }
+            },
+            "required": [
+              "t"
+            ]
+          },
+          "then": {
+            "$ref": "ops/add.schema.json"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "t": {
+                "const": "remove"
+              }
+            },
+            "required": [
+              "t"
+            ]
+          },
+          "then": {
+            "$ref": "ops/remove.schema.json"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "t": {
+                "const": "desc"
+              }
+            },
+            "required": [
+              "t"
+            ]
+          },
+          "then": {
+            "$ref": "ops/desc.schema.json"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "t": {
+                "const": "note"
+              }
+            },
+            "required": [
+              "t"
+            ]
+          },
+          "then": {
+            "$ref": "ops/note.schema.json"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "t": {
+                "const": "claim"
+              }
+            },
+            "required": [
+              "t"
+            ]
+          },
+          "then": {
+            "$ref": "ops/claim.schema.json"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "t": {
+                "const": "release"
+              }
+            },
+            "required": [
+              "t"
+            ]
+          },
+          "then": {
+            "$ref": "ops/release.schema.json"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "t": {
+                "const": "resolve"
+              }
+            },
+            "required": [
+              "t"
+            ]
+          },
+          "then": {
+            "$ref": "ops/resolve.schema.json"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "t": {
+                "const": "ask"
+              }
+            },
+            "required": [
+              "t"
+            ]
+          },
+          "then": {
+            "$ref": "ops/ask.schema.json"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "t": {
+                "const": "answer"
+              }
+            },
+            "required": [
+              "t"
+            ]
+          },
+          "then": {
+            "$ref": "ops/answer.schema.json"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "t": {
+                "const": "config"
+              }
+            },
+            "required": [
+              "t"
+            ]
+          },
+          "then": {
+            "$ref": "ops/config.schema.json"
+          }
+        }
+      ]
+    }
+  },
+  "$comment": "Unknown keys are allowed at every level (format.md 4.2, 7)."
+}

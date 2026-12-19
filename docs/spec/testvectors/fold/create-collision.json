@@ -1,0 +1,167 @@
+{
+ "name": "create-collision",
+ "description": "Two replicas create the same ticket ID concurrently: a create conflict (never resolved implicitly) and, here, a title field conflict that the informed title write resolves.",
+ "story": [
+  "[2026-12-20T00:00:00.000Z] alpha writes 3f353a6c as laptop/claude-code#s1 (hlc 2026-12-20T00:00:00.000Z/0): create mt-0001; set mt-0001 title=\"Alpha's ticket\"",
+  "[2026-12-20T00:00:00.000Z] bravo writes 6f51d448 as desktop/claude-code#s7 (hlc 2026-12-20T00:00:00.000Z/0): create mt-0001; set mt-0001 title=\"Bravo's ticket\"",
+  "[2026-12-20T00:00:00.000Z] sync alpha <-> bravo",
+  "[2026-12-20T00:00:01.000Z] alpha writes f4a074c4 as laptop/sam (hlc 2026-12-20T00:00:01.000Z/0): set mt-0001 title=\"Merged ticket\"",
+  "[2026-12-20T00:00:01.000Z] sync alpha <-> bravo"
+ ],
+ "changes": [
+  {
+   "path": "ops/2026-12/20261220T000000000Z-0-3f353a6ce502b4873c752a4580222853.json",
+   "id": "3f353a6ce502b4873c752a4580222853",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:00.000Z/0",
+    "ops": [
+     {
+      "t": "create",
+      "ticket": "mt-0001"
+     },
+     {
+      "field": "title",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "Alpha's ticket"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000000000Z-0-6f51d44846fe5448701dbbf7434f1c43.json",
+   "id": "6f51d44846fe5448701dbbf7434f1c43",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "desktop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s7"
+    },
+    "hlc": "2026-12-20T00:00:00.000Z/0",
+    "ops": [
+     {
+      "t": "create",
+      "ticket": "mt-0001"
+     },
+     {
+      "field": "title",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "Bravo's ticket"
+     }
+    ],
+    "replica": "bravo",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000001000Z-0-f4a074c40d03ea9a8ddd9fbad233151f.json",
+   "id": "f4a074c40d03ea9a8ddd9fbad233151f",
+   "change": {
+    "actor": {
+     "kind": "human",
+     "machine": "laptop",
+     "name": "sam"
+    },
+    "hlc": "2026-12-20T00:00:01.000Z/0",
+    "ops": [
+     {
+      "field": "title",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "Merged ticket"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {
+     "bravo": "2026-12-20T00:00:00.000Z/0"
+    },
+    "v": 1
+   }
+  }
+ ],
+ "expect": {
+  "tickets": {
+   "mt-0001": {
+    "created": {
+     "hlc": "2026-12-20T00:00:00.000Z/0",
+     "actor": "laptop/claude-code#s1",
+     "op": "3f353a6ce502b4873c752a4580222853/0"
+    },
+    "updated": "2026-12-20T00:00:01.000Z/0",
+    "fields": {
+     "title": {
+      "value": "Merged ticket",
+      "op": "f4a074c40d03ea9a8ddd9fbad233151f/0"
+     }
+    },
+    "sets": {},
+    "notes": [],
+    "desc": {
+     "text": "",
+     "head": null
+    },
+    "claim": {
+     "holder": null,
+     "lost": []
+    },
+    "conflicts": [
+     {
+      "id": "cf-9b3b2741eaae",
+      "kind": "create",
+      "candidates": [
+       {
+        "op": "3f353a6ce502b4873c752a4580222853/0",
+        "hlc": "2026-12-20T00:00:00.000Z/0",
+        "actor": "laptop/claude-code#s1"
+       },
+       {
+        "op": "6f51d44846fe5448701dbbf7434f1c43/0",
+        "hlc": "2026-12-20T00:00:00.000Z/0",
+        "actor": "desktop/claude-code#s7"
+       }
+      ],
+      "result": "3f353a6ce502b4873c752a4580222853/0",
+      "resolved_by": null
+     },
+     {
+      "id": "cf-d0c0617059a4",
+      "kind": "field",
+      "candidates": [
+       {
+        "op": "3f353a6ce502b4873c752a4580222853/1",
+        "hlc": "2026-12-20T00:00:00.000Z/0",
+        "actor": "laptop/claude-code#s1",
+        "value": "Alpha's ticket"
+       },
+       {
+        "op": "6f51d44846fe5448701dbbf7434f1c43/1",
+        "hlc": "2026-12-20T00:00:00.000Z/0",
+        "actor": "desktop/claude-code#s7",
+        "value": "Bravo's ticket"
+       }
+      ],
+      "result": "6f51d44846fe5448701dbbf7434f1c43/1",
+      "resolved_by": "f4a074c40d03ea9a8ddd9fbad233151f/0",
+      "field": "title"
+     }
+    ]
+   }
+  },
+  "config": {},
+  "asks": {}
+ }
+}

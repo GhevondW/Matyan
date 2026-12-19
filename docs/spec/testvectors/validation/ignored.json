@@ -1,0 +1,20 @@
+{
+ "cases": [
+  {
+   "name": "temporary file of an atomic write (section 3)",
+   "path": "ops/2026-12/.20261220T000112004Z-0-5863fa6b85651ef0daf64a4be6c1df6e.json.tmp"
+  },
+  {
+   "name": "a dot directory under ops",
+   "path": "ops/.cache/20261220T000112004Z-0-5863fa6b85651ef0daf64a4be6c1df6e.json"
+  },
+  {
+   "name": "the data root's .gitattributes",
+   "path": ".gitattributes"
+  },
+  {
+   "name": "a reserved name outside ops (an incoming merge adding it is refused, section 10)",
+   "path": "snapshots/2026-12/x.json"
+  }
+ ]
+}

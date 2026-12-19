@@ -1,0 +1,234 @@
+{
+ "name": "ask-answer",
+ "description": "Asks are keyed by op ID; the last answer in total order is the answer; an answer naming no ask in the set is ignored.",
+ "story": [
+  "[2026-12-20T00:00:00.000Z] alpha writes 3bb95e95 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:00.000Z/0): create mt-0001; set mt-0001 title=\"Fold engine\"; set mt-0001 status=\"todo\"",
+  "[2026-12-20T00:00:01.000Z] alpha writes 4cddd950 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:01.000Z/0): ask \"Use SQLite FTS5 for search?\"",
+  "[2026-12-20T00:00:01.000Z] alpha writes bcef968b as laptop/claude-code#s1 (hlc 2026-12-20T00:00:01.000Z/1): ask \"Which license?\"",
+  "[2026-12-20T00:00:01.000Z] sync alpha <-> bravo",
+  "[2026-12-20T00:00:02.000Z] bravo writes 03dcfa41 as desktop/sam (hlc 2026-12-20T00:00:02.000Z/0): answer 4cddd950",
+  "[2026-12-20T00:00:03.000Z] bravo writes edfe942b as desktop/sam (hlc 2026-12-20T00:00:03.000Z/0): answer 4cddd950",
+  "[2026-12-20T00:00:03.000Z] bravo writes a4746b40 as desktop/sam (hlc 2026-12-20T00:00:03.000Z/1): answer 4cddd950",
+  "[2026-12-20T00:00:03.000Z] sync alpha <-> bravo"
+ ],
+ "changes": [
+  {
+   "path": "ops/2026-12/20261220T000000000Z-0-3bb95e95258e3869c22d4bc9f43edf16.json",
+   "id": "3bb95e95258e3869c22d4bc9f43edf16",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:00.000Z/0",
+    "ops": [
+     {
+      "t": "create",
+      "ticket": "mt-0001"
+     },
+     {
+      "field": "title",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "Fold engine"
+     },
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "todo"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000001000Z-0-4cddd9508c46fd00dfcc4f3e0e0b3780.json",
+   "id": "4cddd9508c46fd00dfcc4f3e0e0b3780",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:01.000Z/0",
+    "ops": [
+     {
+      "options": [
+       "yes",
+       "no"
+      ],
+      "question": "Use SQLite FTS5 for search?",
+      "t": "ask",
+      "ticket": "mt-0001"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000001000Z-1-bcef968bb0fe8a741e50c025905f337f.json",
+   "id": "bcef968bb0fe8a741e50c025905f337f",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:01.000Z/1",
+    "ops": [
+     {
+      "question": "Which license?",
+      "t": "ask"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000002000Z-0-03dcfa418c64e99ea5f54eeee36782b4.json",
+   "id": "03dcfa418c64e99ea5f54eeee36782b4",
+   "change": {
+    "actor": {
+     "kind": "human",
+     "machine": "desktop",
+     "name": "sam"
+    },
+    "hlc": "2026-12-20T00:00:02.000Z/0",
+    "ops": [
+     {
+      "ask": "4cddd9508c46fd00dfcc4f3e0e0b3780/0",
+      "t": "answer",
+      "text": "yes"
+     }
+    ],
+    "replica": "bravo",
+    "seen": {
+     "alpha": "2026-12-20T00:00:01.000Z/1"
+    },
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000003000Z-0-edfe942bc2c1a56dc03379ef0c6b58c1.json",
+   "id": "edfe942bc2c1a56dc03379ef0c6b58c1",
+   "change": {
+    "actor": {
+     "kind": "human",
+     "machine": "desktop",
+     "name": "sam"
+    },
+    "hlc": "2026-12-20T00:00:03.000Z/0",
+    "ops": [
+     {
+      "ask": "4cddd9508c46fd00dfcc4f3e0e0b3780/0",
+      "t": "answer",
+      "text": "yes, with a tokenizer for code"
+     }
+    ],
+    "replica": "bravo",
+    "seen": {
+     "alpha": "2026-12-20T00:00:01.000Z/1"
+    },
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000003000Z-1-a4746b409768885417e4d9ed12acaaf2.json",
+   "id": "a4746b409768885417e4d9ed12acaaf2",
+   "change": {
+    "actor": {
+     "kind": "human",
+     "machine": "desktop",
+     "name": "sam"
+    },
+    "hlc": "2026-12-20T00:00:03.000Z/1",
+    "ops": [
+     {
+      "ask": "4cddd9508c46fd00dfcc4f3e0e0b3780/1",
+      "t": "answer",
+      "text": "orphan: that change has no op 1"
+     }
+    ],
+    "replica": "bravo",
+    "seen": {
+     "alpha": "2026-12-20T00:00:01.000Z/1"
+    },
+    "v": 1
+   }
+  }
+ ],
+ "expect": {
+  "tickets": {
+   "mt-0001": {
+    "created": {
+     "hlc": "2026-12-20T00:00:00.000Z/0",
+     "actor": "laptop/claude-code#s1",
+     "op": "3bb95e95258e3869c22d4bc9f43edf16/0"
+    },
+    "updated": "2026-12-20T00:00:00.000Z/0",
+    "fields": {
+     "title": {
+      "value": "Fold engine",
+      "op": "3bb95e95258e3869c22d4bc9f43edf16/1"
+     },
+     "status": {
+      "value": "todo",
+      "op": "3bb95e95258e3869c22d4bc9f43edf16/2"
+     }
+    },
+    "sets": {},
+    "notes": [],
+    "desc": {
+     "text": "",
+     "head": null
+    },
+    "claim": {
+     "holder": null,
+     "lost": []
+    },
+    "conflicts": []
+   }
+  },
+  "config": {},
+  "asks": {
+   "4cddd9508c46fd00dfcc4f3e0e0b3780/0": {
+    "question": "Use SQLite FTS5 for search?",
+    "options": [
+     "yes",
+     "no"
+    ],
+    "ticket": "mt-0001",
+    "actor": "laptop/claude-code#s1",
+    "hlc": "2026-12-20T00:00:01.000Z/0",
+    "answer": {
+     "op": "edfe942bc2c1a56dc03379ef0c6b58c1/0",
+     "text": "yes, with a tokenizer for code",
+     "actor": "desktop/sam",
+     "hlc": "2026-12-20T00:00:03.000Z/0"
+    }
+   },
+   "bcef968bb0fe8a741e50c025905f337f/0": {
+    "question": "Which license?",
+    "options": [],
+    "ticket": null,
+    "actor": "laptop/claude-code#s1",
+    "hlc": "2026-12-20T00:00:01.000Z/1",
+    "answer": null
+   }
+  }
+ }
+}

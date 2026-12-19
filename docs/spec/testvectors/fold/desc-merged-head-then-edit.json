@@ -1,0 +1,146 @@
+{
+ "name": "desc-merged-head-then-edit",
+ "description": "Alpha edits twice (D, then E based on D) before syncing; bravo's concurrent edit B sorts before D. In the full set, D is applied as a merge, so the text at head D includes B's line. E's base text is the text E's writer had at D (without B), so B's line survives. Under a literal reading of 8.5 (fast-forward because base == head, versions[D] = merged result) B's line would be silently lost.",
+ "story": [
+  "[2026-12-20T00:00:00.000Z] alpha writes 9f6facee as laptop/claude-code#s1 (hlc 2026-12-20T00:00:00.000Z/0): create mt-0001; desc mt-0001 base=null text=\"Goal: fold changes.\\nSteps:\\n- sort\\n- apply\\nDone when tests pass.\\n\"",
+  "[2026-12-20T00:00:00.000Z] sync alpha <-> bravo",
+  "[2026-12-20T00:00:01.000Z] bravo writes a8ac2721 as desktop/claude-code#s7 (hlc 2026-12-20T00:00:01.000Z/0): desc mt-0001 base=9f6facee text=\"Context: see ADR 0007.\\nGoal: fold changes.\\nSteps:\\n- sort\\n- apply\\nDone when tests pass.\\n\"",
+  "[2026-12-20T00:00:02.000Z] alpha writes c46df5da as laptop/claude-code#s1 (hlc 2026-12-20T00:00:02.000Z/0): desc mt-0001 base=9f6facee text=\"Goal: fold changes.\\nSteps:\\n- sort\\n- apply ops\\nDone when tests pass.\\n\"",
+  "[2026-12-20T00:00:03.000Z] alpha writes 08318e66 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:03.000Z/0): desc mt-0001 base=c46df5da text=\"Goal: fold changes.\\nSteps:\\n- sort\\n- apply ops\\nDone when tests pass.\\nOwner: core team.\\n\"",
+  "[2026-12-20T00:00:03.000Z] sync alpha <-> bravo"
+ ],
+ "changes": [
+  {
+   "path": "ops/2026-12/20261220T000000000Z-0-9f6faceebee2c1ae778444532b1c7ec8.json",
+   "id": "9f6faceebee2c1ae778444532b1c7ec8",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:00.000Z/0",
+    "ops": [
+     {
+      "t": "create",
+      "ticket": "mt-0001"
+     },
+     {
+      "base": null,
+      "t": "desc",
+      "text": "Goal: fold changes.\nSteps:\n- sort\n- apply\nDone when tests pass.\n",
+      "ticket": "mt-0001"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000001000Z-0-a8ac2721d373e09e0967674b304b6558.json",
+   "id": "a8ac2721d373e09e0967674b304b6558",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "desktop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s7"
+    },
+    "hlc": "2026-12-20T00:00:01.000Z/0",
+    "ops": [
+     {
+      "base": "9f6faceebee2c1ae778444532b1c7ec8",
+      "t": "desc",
+      "text": "Context: see ADR 0007.\nGoal: fold changes.\nSteps:\n- sort\n- apply\nDone when tests pass.\n",
+      "ticket": "mt-0001"
+     }
+    ],
+    "replica": "bravo",
+    "seen": {
+     "alpha": "2026-12-20T00:00:00.000Z/0"
+    },
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000002000Z-0-c46df5dab4981498737daf3ef20cc9fc.json",
+   "id": "c46df5dab4981498737daf3ef20cc9fc",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:02.000Z/0",
+    "ops": [
+     {
+      "base": "9f6faceebee2c1ae778444532b1c7ec8",
+      "t": "desc",
+      "text": "Goal: fold changes.\nSteps:\n- sort\n- apply ops\nDone when tests pass.\n",
+      "ticket": "mt-0001"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000003000Z-0-08318e6675d1c6e65ed5aa05370ce0f1.json",
+   "id": "08318e6675d1c6e65ed5aa05370ce0f1",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:03.000Z/0",
+    "ops": [
+     {
+      "base": "c46df5dab4981498737daf3ef20cc9fc",
+      "t": "desc",
+      "text": "Goal: fold changes.\nSteps:\n- sort\n- apply ops\nDone when tests pass.\nOwner: core team.\n",
+      "ticket": "mt-0001"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  }
+ ],
+ "expect": {
+  "tickets": {
+   "mt-0001": {
+    "created": {
+     "hlc": "2026-12-20T00:00:00.000Z/0",
+     "actor": "laptop/claude-code#s1",
+     "op": "9f6faceebee2c1ae778444532b1c7ec8/0"
+    },
+    "updated": "2026-12-20T00:00:03.000Z/0",
+    "fields": {},
+    "sets": {},
+    "notes": [],
+    "desc": {
+     "text": "Context: see ADR 0007.\nGoal: fold changes.\nSteps:\n- sort\n- apply ops\nDone when tests pass.\nOwner: core team.\n",
+     "head": "08318e6675d1c6e65ed5aa05370ce0f1"
+    },
+    "claim": {
+     "holder": null,
+     "lost": []
+    },
+    "conflicts": []
+   }
+  },
+  "config": {},
+  "asks": {}
+ }
+}

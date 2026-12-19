@@ -1,0 +1,161 @@
+{
+ "name": "same-replica-agents-no-conflict",
+ "description": "Two agents on one replica write the same field: changes of one replica are never concurrent, so last writer wins without a conflict. assignee may be set back to null.",
+ "story": [
+  "[2026-12-20T00:00:00.000Z] alpha writes 3bb95e95 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:00.000Z/0): create mt-0001; set mt-0001 title=\"Fold engine\"; set mt-0001 status=\"todo\"",
+  "[2026-12-20T00:00:01.000Z] alpha writes 937acced as laptop/claude-code#s1 (hlc 2026-12-20T00:00:01.000Z/0): set mt-0001 assignee=\"laptop/claude-code#s1\"",
+  "[2026-12-20T00:00:01.000Z] alpha writes ce089805 as laptop/claude-code#s2 (hlc 2026-12-20T00:00:01.000Z/1): set mt-0001 assignee=\"laptop/claude-code#s2\"",
+  "[2026-12-20T00:00:01.000Z] alpha writes eecd08d2 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:01.000Z/2): set mt-0001 assignee=null"
+ ],
+ "changes": [
+  {
+   "path": "ops/2026-12/20261220T000000000Z-0-3bb95e95258e3869c22d4bc9f43edf16.json",
+   "id": "3bb95e95258e3869c22d4bc9f43edf16",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:00.000Z/0",
+    "ops": [
+     {
+      "t": "create",
+      "ticket": "mt-0001"
+     },
+     {
+      "field": "title",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "Fold engine"
+     },
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "todo"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000001000Z-0-937acced327dda1ef85c59575e7117c7.json",
+   "id": "937acced327dda1ef85c59575e7117c7",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:01.000Z/0",
+    "ops": [
+     {
+      "field": "assignee",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "laptop/claude-code#s1"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000001000Z-1-ce089805fd9f857297959a301359c7cd.json",
+   "id": "ce089805fd9f857297959a301359c7cd",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-sonnet-5-5",
+     "name": "claude-code",
+     "session": "s2"
+    },
+    "hlc": "2026-12-20T00:00:01.000Z/1",
+    "ops": [
+     {
+      "field": "assignee",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "laptop/claude-code#s2"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000001000Z-2-eecd08d2da52756434c3968f042dd622.json",
+   "id": "eecd08d2da52756434c3968f042dd622",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:01.000Z/2",
+    "ops": [
+     {
+      "field": "assignee",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": null
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  }
+ ],
+ "expect": {
+  "tickets": {
+   "mt-0001": {
+    "created": {
+     "hlc": "2026-12-20T00:00:00.000Z/0",
+     "actor": "laptop/claude-code#s1",
+     "op": "3bb95e95258e3869c22d4bc9f43edf16/0"
+    },
+    "updated": "2026-12-20T00:00:01.000Z/2",
+    "fields": {
+     "title": {
+      "value": "Fold engine",
+      "op": "3bb95e95258e3869c22d4bc9f43edf16/1"
+     },
+     "status": {
+      "value": "todo",
+      "op": "3bb95e95258e3869c22d4bc9f43edf16/2"
+     },
+     "assignee": {
+      "value": null,
+      "op": "eecd08d2da52756434c3968f042dd622/0"
+     }
+    },
+    "sets": {},
+    "notes": [],
+    "desc": {
+     "text": "",
+     "head": null
+    },
+    "claim": {
+     "holder": null,
+     "lost": []
+    },
+    "conflicts": []
+   }
+  },
+  "config": {},
+  "asks": {}
+ }
+}

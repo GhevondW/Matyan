@@ -1,0 +1,188 @@
+{
+ "name": "custom-statuses",
+ "description": "With custom statuses, categories come from config; an unknown status has category todo; a ticket without status has default_status.",
+ "story": [
+  "[2026-12-20T00:00:00.000Z] alpha writes 59c6318a as laptop/sam (hlc 2026-12-20T00:00:00.000Z/0): config statuses=[{\"category\":\"todo\",\"name\":\"backlog\"},{\"category\":\"active\",\"name\":\"doing\"},{\"category\":\"review\",\"name\":\"qa\"},{\"category\":\"done\",\"name\":\"shipped\"}]; config default_status=\"backlog\"",
+  "[2026-12-20T00:00:01.000Z] alpha writes e4d345d4 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:01.000Z/0): create mt-0001; create mt-0002; set mt-0002 status=\"made_up\"; create mt-0003; set mt-0003 status=\"todo\"; create mt-0004; set mt-0004 status=\"shipped\"; create mt-0005; add mt-0005 deps=\"mt-0004\"; create mt-0006; set mt-0006 status=\"done\"; add mt-0006 deps=\"mt-0004\"; create mt-0007; add mt-0007 deps=\"mt-0006\"; create mt-0008; set mt-0008 status=\"qa\"; create mt-0009; set mt-0009 status=\"doing\""
+ ],
+ "changes": [
+  {
+   "path": "ops/2026-12/20261220T000000000Z-0-59c6318ab8f3b3326c16cd6864693af6.json",
+   "id": "59c6318ab8f3b3326c16cd6864693af6",
+   "change": {
+    "actor": {
+     "kind": "human",
+     "machine": "laptop",
+     "name": "sam"
+    },
+    "hlc": "2026-12-20T00:00:00.000Z/0",
+    "ops": [
+     {
+      "key": "statuses",
+      "t": "config",
+      "value": [
+       {
+        "category": "todo",
+        "name": "backlog"
+       },
+       {
+        "category": "active",
+        "name": "doing"
+       },
+       {
+        "category": "review",
+        "name": "qa"
+       },
+       {
+        "category": "done",
+        "name": "shipped"
+       }
+      ]
+     },
+     {
+      "key": "default_status",
+      "t": "config",
+      "value": "backlog"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000001000Z-0-e4d345d4413b69f4f9a82b82ce722570.json",
+   "id": "e4d345d4413b69f4f9a82b82ce722570",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:01.000Z/0",
+    "ops": [
+     {
+      "t": "create",
+      "ticket": "mt-0001"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0002"
+     },
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0002",
+      "value": "made_up"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0003"
+     },
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0003",
+      "value": "todo"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0004"
+     },
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0004",
+      "value": "shipped"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0005"
+     },
+     {
+      "field": "deps",
+      "t": "add",
+      "ticket": "mt-0005",
+      "value": "mt-0004"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0006"
+     },
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0006",
+      "value": "done"
+     },
+     {
+      "field": "deps",
+      "t": "add",
+      "ticket": "mt-0006",
+      "value": "mt-0004"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0007"
+     },
+     {
+      "field": "deps",
+      "t": "add",
+      "ticket": "mt-0007",
+      "value": "mt-0006"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0008"
+     },
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0008",
+      "value": "qa"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0009"
+     },
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0009",
+      "value": "doing"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  }
+ ],
+ "queries": [
+  {
+   "q": "next",
+   "now_ms": 1797724805000,
+   "actor": "laptop/claude-code#s1",
+   "expect": [
+    "mt-0001",
+    "mt-0002",
+    "mt-0003",
+    "mt-0005",
+    "mt-0006"
+   ]
+  },
+  {
+   "q": "inbox",
+   "now_ms": 1797724805000,
+   "expect": {
+    "asks": [],
+    "conflicts": [],
+    "review": [
+     "mt-0008"
+    ]
+   }
+  }
+ ]
+}

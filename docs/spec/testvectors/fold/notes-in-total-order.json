@@ -1,0 +1,163 @@
+{
+ "name": "notes-in-total-order",
+ "description": "Notes append in total order (bravo's clock is behind, so its note sorts first), and in array order within a change.",
+ "story": [
+  "[2026-12-20T00:00:00.000Z] alpha writes 3bb95e95 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:00.000Z/0): create mt-0001; set mt-0001 title=\"Fold engine\"; set mt-0001 status=\"todo\"",
+  "[2026-12-20T00:00:01.000Z] sync alpha <-> bravo",
+  "[2026-12-20T00:00:06.000Z] alpha writes 64185630 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:06.000Z/0): note mt-0001 worklog; note mt-0001 comment",
+  "[2026-12-20T00:00:06.000Z] bravo writes cbc116cd as desktop/claude-code#s7 (hlc 2026-12-20T00:00:04.000Z/0): note mt-0001 handoff",
+  "[2026-12-20T00:00:06.000Z] sync alpha <-> bravo"
+ ],
+ "changes": [
+  {
+   "path": "ops/2026-12/20261220T000000000Z-0-3bb95e95258e3869c22d4bc9f43edf16.json",
+   "id": "3bb95e95258e3869c22d4bc9f43edf16",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:00.000Z/0",
+    "ops": [
+     {
+      "t": "create",
+      "ticket": "mt-0001"
+     },
+     {
+      "field": "title",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "Fold engine"
+     },
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "todo"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000006000Z-0-641856305c90709caef92fc12d9f1825.json",
+   "id": "641856305c90709caef92fc12d9f1825",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:06.000Z/0",
+    "ops": [
+     {
+      "body": "Wrote the sorter.",
+      "kind": "worklog",
+      "t": "note",
+      "ticket": "mt-0001"
+     },
+     {
+      "body": "Second op.",
+      "kind": "comment",
+      "t": "note",
+      "ticket": "mt-0001"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000004000Z-0-cbc116cd40acb3ba2fe5d7b4c1bba7bb.json",
+   "id": "cbc116cd40acb3ba2fe5d7b4c1bba7bb",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "desktop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s7"
+    },
+    "hlc": "2026-12-20T00:00:04.000Z/0",
+    "ops": [
+     {
+      "body": "Stopped at merge3; next: claims.",
+      "kind": "handoff",
+      "t": "note",
+      "ticket": "mt-0001"
+     }
+    ],
+    "replica": "bravo",
+    "seen": {
+     "alpha": "2026-12-20T00:00:00.000Z/0"
+    },
+    "v": 1
+   }
+  }
+ ],
+ "expect": {
+  "tickets": {
+   "mt-0001": {
+    "created": {
+     "hlc": "2026-12-20T00:00:00.000Z/0",
+     "actor": "laptop/claude-code#s1",
+     "op": "3bb95e95258e3869c22d4bc9f43edf16/0"
+    },
+    "updated": "2026-12-20T00:00:06.000Z/0",
+    "fields": {
+     "title": {
+      "value": "Fold engine",
+      "op": "3bb95e95258e3869c22d4bc9f43edf16/1"
+     },
+     "status": {
+      "value": "todo",
+      "op": "3bb95e95258e3869c22d4bc9f43edf16/2"
+     }
+    },
+    "sets": {},
+    "notes": [
+     {
+      "id": "cbc116cd40acb3ba2fe5d7b4c1bba7bb/0",
+      "hlc": "2026-12-20T00:00:04.000Z/0",
+      "actor": "desktop/claude-code#s7",
+      "kind": "handoff",
+      "body": "Stopped at merge3; next: claims."
+     },
+     {
+      "id": "641856305c90709caef92fc12d9f1825/0",
+      "hlc": "2026-12-20T00:00:06.000Z/0",
+      "actor": "laptop/claude-code#s1",
+      "kind": "worklog",
+      "body": "Wrote the sorter."
+     },
+     {
+      "id": "641856305c90709caef92fc12d9f1825/1",
+      "hlc": "2026-12-20T00:00:06.000Z/0",
+      "actor": "laptop/claude-code#s1",
+      "kind": "comment",
+      "body": "Second op."
+     }
+    ],
+    "desc": {
+     "text": "",
+     "head": null
+    },
+    "claim": {
+     "holder": null,
+     "lost": []
+    },
+    "conflicts": []
+   }
+  },
+  "config": {},
+  "asks": {}
+ }
+}

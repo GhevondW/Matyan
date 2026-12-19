@@ -1,0 +1,187 @@
+{
+ "name": "desc-unknown-base",
+ "description": "A base that names no desc version of this ticket counts as an empty base text: whole-text overlap, the later text wins, the old text is kept as a revision note.",
+ "story": [
+  "[2026-12-20T00:00:00.000Z] alpha writes 3f49f0fa as laptop/claude-code#s1 (hlc 2026-12-20T00:00:00.000Z/0): create mt-0001; desc mt-0001 base=null text=\"One.\\nTwo.\\n\"",
+  "[2026-12-20T00:00:01.000Z] alpha writes ef0c07fe as laptop/claude-code#s1 (hlc 2026-12-20T00:00:01.000Z/0): create mt-0002",
+  "[2026-12-20T00:00:02.000Z] alpha writes 03f3b055 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:02.000Z/0): desc mt-0002 base=null text=\"Other ticket.\\n\"",
+  "[2026-12-20T00:00:03.000Z] alpha writes 6c0b8957 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:03.000Z/0): desc mt-0001 base=03f3b055 text=\"One.\\nTwo, edited.\\n\""
+ ],
+ "changes": [
+  {
+   "path": "ops/2026-12/20261220T000000000Z-0-3f49f0fa13e866ad8590d62c43c5d5b3.json",
+   "id": "3f49f0fa13e866ad8590d62c43c5d5b3",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:00.000Z/0",
+    "ops": [
+     {
+      "t": "create",
+      "ticket": "mt-0001"
+     },
+     {
+      "base": null,
+      "t": "desc",
+      "text": "One.\nTwo.\n",
+      "ticket": "mt-0001"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000001000Z-0-ef0c07feb3ab720b51c421c790bd91a9.json",
+   "id": "ef0c07feb3ab720b51c421c790bd91a9",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:01.000Z/0",
+    "ops": [
+     {
+      "t": "create",
+      "ticket": "mt-0002"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000002000Z-0-03f3b0553ef67c95291f2b9fcaebb442.json",
+   "id": "03f3b0553ef67c95291f2b9fcaebb442",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:02.000Z/0",
+    "ops": [
+     {
+      "base": null,
+      "t": "desc",
+      "text": "Other ticket.\n",
+      "ticket": "mt-0002"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000003000Z-0-6c0b8957d7b6779e672e2897e58b662a.json",
+   "id": "6c0b8957d7b6779e672e2897e58b662a",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:03.000Z/0",
+    "ops": [
+     {
+      "base": "03f3b0553ef67c95291f2b9fcaebb442",
+      "t": "desc",
+      "text": "One.\nTwo, edited.\n",
+      "ticket": "mt-0001"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  }
+ ],
+ "expect": {
+  "tickets": {
+   "mt-0001": {
+    "created": {
+     "hlc": "2026-12-20T00:00:00.000Z/0",
+     "actor": "laptop/claude-code#s1",
+     "op": "3f49f0fa13e866ad8590d62c43c5d5b3/0"
+    },
+    "updated": "2026-12-20T00:00:03.000Z/0",
+    "fields": {},
+    "sets": {},
+    "notes": [
+     {
+      "id": "rev:6c0b8957d7b6779e672e2897e58b662a",
+      "hlc": "2026-12-20T00:00:03.000Z/0",
+      "actor": "laptop/claude-code#s1",
+      "kind": "revision",
+      "body": "One.\nTwo.\n"
+     }
+    ],
+    "desc": {
+     "text": "One.\nTwo, edited.\n",
+     "head": "6c0b8957d7b6779e672e2897e58b662a"
+    },
+    "claim": {
+     "holder": null,
+     "lost": []
+    },
+    "conflicts": [
+     {
+      "id": "cf-911f521a461a",
+      "kind": "desc",
+      "candidates": [
+       {
+        "op": "3f49f0fa13e866ad8590d62c43c5d5b3/1",
+        "hlc": "2026-12-20T00:00:00.000Z/0",
+        "actor": "laptop/claude-code#s1"
+       },
+       {
+        "op": "6c0b8957d7b6779e672e2897e58b662a/0",
+        "hlc": "2026-12-20T00:00:03.000Z/0",
+        "actor": "laptop/claude-code#s1"
+       }
+      ],
+      "result": "6c0b8957d7b6779e672e2897e58b662a/0",
+      "resolved_by": null
+     }
+    ]
+   },
+   "mt-0002": {
+    "created": {
+     "hlc": "2026-12-20T00:00:01.000Z/0",
+     "actor": "laptop/claude-code#s1",
+     "op": "ef0c07feb3ab720b51c421c790bd91a9/0"
+    },
+    "updated": "2026-12-20T00:00:02.000Z/0",
+    "fields": {},
+    "sets": {},
+    "notes": [],
+    "desc": {
+     "text": "Other ticket.\n",
+     "head": "03f3b0553ef67c95291f2b9fcaebb442"
+    },
+    "claim": {
+     "holder": null,
+     "lost": []
+    },
+    "conflicts": []
+   }
+  },
+  "config": {},
+  "asks": {}
+ }
+}

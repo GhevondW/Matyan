@@ -1,0 +1,258 @@
+{
+ "name": "minimal-seen-other-tickets",
+ "description": "Every change uses the minimal seen vector of section 6: only replicas with a held change on a ticket this change touches. Charlie only touched another ticket, so alpha's write omits it; a change with only project ops has an empty seen. The fold is the same as with full vectors.",
+ "story": [
+  "[2026-12-20T00:00:00.000Z] alpha writes 3bb95e95 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:00.000Z/0): create mt-0001; set mt-0001 title=\"Fold engine\"; set mt-0001 status=\"todo\"",
+  "[2026-12-20T00:00:01.000Z] charlie writes d0540eec as ci/matyan-bot#run42 (hlc 2026-12-20T00:00:01.000Z/0): create mt-0002; set mt-0002 title=\"CI flake\"",
+  "[2026-12-20T00:00:01.000Z] sync alpha <-> bravo <-> charlie",
+  "[2026-12-20T00:00:02.000Z] bravo writes 87d2b06e as desktop/claude-code#s7 (hlc 2026-12-20T00:00:02.000Z/0): set mt-0001 status=\"in_progress\"",
+  "[2026-12-20T00:00:02.000Z] sync alpha <-> bravo <-> charlie",
+  "[2026-12-20T00:00:03.000Z] alpha writes 418f7c44 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:03.000Z/0): set mt-0001 status=\"review\"",
+  "[2026-12-20T00:00:03.000Z] charlie writes ff5b6c80 as ci/matyan-bot#run42 (hlc 2026-12-20T00:00:03.000Z/0): note mt-0001 comment",
+  "[2026-12-20T00:00:03.000Z] sync alpha <-> bravo <-> charlie",
+  "[2026-12-20T00:00:04.000Z] alpha writes a4acfec1 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:04.000Z/0): config lease_s=1200"
+ ],
+ "changes": [
+  {
+   "path": "ops/2026-12/20261220T000000000Z-0-3bb95e95258e3869c22d4bc9f43edf16.json",
+   "id": "3bb95e95258e3869c22d4bc9f43edf16",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:00.000Z/0",
+    "ops": [
+     {
+      "t": "create",
+      "ticket": "mt-0001"
+     },
+     {
+      "field": "title",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "Fold engine"
+     },
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "todo"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000001000Z-0-d0540eec70472db75f8b4749be592381.json",
+   "id": "d0540eec70472db75f8b4749be592381",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "ci",
+     "name": "matyan-bot",
+     "session": "run42"
+    },
+    "hlc": "2026-12-20T00:00:01.000Z/0",
+    "ops": [
+     {
+      "t": "create",
+      "ticket": "mt-0002"
+     },
+     {
+      "field": "title",
+      "t": "set",
+      "ticket": "mt-0002",
+      "value": "CI flake"
+     }
+    ],
+    "replica": "charlie",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000002000Z-0-87d2b06e2d2387370960d86d9318e434.json",
+   "id": "87d2b06e2d2387370960d86d9318e434",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "desktop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s7"
+    },
+    "hlc": "2026-12-20T00:00:02.000Z/0",
+    "ops": [
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "in_progress"
+     }
+    ],
+    "replica": "bravo",
+    "seen": {
+     "alpha": "2026-12-20T00:00:00.000Z/0"
+    },
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000003000Z-0-418f7c44741a83f6c0f330626d86ef5d.json",
+   "id": "418f7c44741a83f6c0f330626d86ef5d",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:03.000Z/0",
+    "ops": [
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "review"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {
+     "bravo": "2026-12-20T00:00:02.000Z/0"
+    },
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000003000Z-0-ff5b6c8091272148a6377addf8b25c11.json",
+   "id": "ff5b6c8091272148a6377addf8b25c11",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "ci",
+     "name": "matyan-bot",
+     "session": "run42"
+    },
+    "hlc": "2026-12-20T00:00:03.000Z/0",
+    "ops": [
+     {
+      "body": "CI is green.",
+      "kind": "comment",
+      "t": "note",
+      "ticket": "mt-0001"
+     }
+    ],
+    "replica": "charlie",
+    "seen": {
+     "alpha": "2026-12-20T00:00:00.000Z/0",
+     "bravo": "2026-12-20T00:00:02.000Z/0"
+    },
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000004000Z-0-a4acfec141b919a5b012d39b3165b06d.json",
+   "id": "a4acfec141b919a5b012d39b3165b06d",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:04.000Z/0",
+    "ops": [
+     {
+      "key": "lease_s",
+      "t": "config",
+      "value": 1200
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  }
+ ],
+ "expect": {
+  "tickets": {
+   "mt-0001": {
+    "created": {
+     "hlc": "2026-12-20T00:00:00.000Z/0",
+     "actor": "laptop/claude-code#s1",
+     "op": "3bb95e95258e3869c22d4bc9f43edf16/0"
+    },
+    "updated": "2026-12-20T00:00:03.000Z/0",
+    "fields": {
+     "title": {
+      "value": "Fold engine",
+      "op": "3bb95e95258e3869c22d4bc9f43edf16/1"
+     },
+     "status": {
+      "value": "review",
+      "op": "418f7c44741a83f6c0f330626d86ef5d/0"
+     }
+    },
+    "sets": {},
+    "notes": [
+     {
+      "id": "ff5b6c8091272148a6377addf8b25c11/0",
+      "hlc": "2026-12-20T00:00:03.000Z/0",
+      "actor": "ci/matyan-bot#run42",
+      "kind": "comment",
+      "body": "CI is green."
+     }
+    ],
+    "desc": {
+     "text": "",
+     "head": null
+    },
+    "claim": {
+     "holder": null,
+     "lost": []
+    },
+    "conflicts": []
+   },
+   "mt-0002": {
+    "created": {
+     "hlc": "2026-12-20T00:00:01.000Z/0",
+     "actor": "ci/matyan-bot#run42",
+     "op": "d0540eec70472db75f8b4749be592381/0"
+    },
+    "updated": "2026-12-20T00:00:01.000Z/0",
+    "fields": {
+     "title": {
+      "value": "CI flake",
+      "op": "d0540eec70472db75f8b4749be592381/1"
+     }
+    },
+    "sets": {},
+    "notes": [],
+    "desc": {
+     "text": "",
+     "head": null
+    },
+    "claim": {
+     "holder": null,
+     "lost": []
+    },
+    "conflicts": []
+   }
+  },
+  "config": {
+   "lease_s": {
+    "value": 1200,
+    "op": "a4acfec141b919a5b012d39b3165b06d/0"
+   }
+  },
+  "asks": {}
+ }
+}

@@ -1,0 +1,128 @@
+{
+ "name": "create-collision-explicit",
+ "description": "A create conflict is resolved only explicitly.",
+ "story": [
+  "[2026-12-20T00:00:00.000Z] alpha writes 4e142889 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:00.000Z/0): create mt-0001",
+  "[2026-12-20T00:00:00.000Z] bravo writes 61d88b46 as desktop/claude-code#s7 (hlc 2026-12-20T00:00:00.000Z/0): create mt-0001",
+  "[2026-12-20T00:00:00.000Z] sync alpha <-> bravo",
+  "[2026-12-20T00:00:01.000Z] alpha writes bf646c4f as laptop/sam (hlc 2026-12-20T00:00:01.000Z/0): resolve mt-0001 cf-99ad9c26e2a3 dismiss"
+ ],
+ "changes": [
+  {
+   "path": "ops/2026-12/20261220T000000000Z-0-4e142889ee14bb205284955f5ce7c30f.json",
+   "id": "4e142889ee14bb205284955f5ce7c30f",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:00.000Z/0",
+    "ops": [
+     {
+      "t": "create",
+      "ticket": "mt-0001"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000000000Z-0-61d88b464fb5decb319b7233f0f0eb9f.json",
+   "id": "61d88b464fb5decb319b7233f0f0eb9f",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "desktop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s7"
+    },
+    "hlc": "2026-12-20T00:00:00.000Z/0",
+    "ops": [
+     {
+      "t": "create",
+      "ticket": "mt-0001"
+     }
+    ],
+    "replica": "bravo",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000001000Z-0-bf646c4ff1bf278e74674734d0376b37.json",
+   "id": "bf646c4ff1bf278e74674734d0376b37",
+   "change": {
+    "actor": {
+     "kind": "human",
+     "machine": "laptop",
+     "name": "sam"
+    },
+    "hlc": "2026-12-20T00:00:01.000Z/0",
+    "ops": [
+     {
+      "choice": "dismiss",
+      "conflict": "cf-99ad9c26e2a3",
+      "t": "resolve",
+      "ticket": "mt-0001"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {
+     "bravo": "2026-12-20T00:00:00.000Z/0"
+    },
+    "v": 1
+   }
+  }
+ ],
+ "expect": {
+  "tickets": {
+   "mt-0001": {
+    "created": {
+     "hlc": "2026-12-20T00:00:00.000Z/0",
+     "actor": "laptop/claude-code#s1",
+     "op": "4e142889ee14bb205284955f5ce7c30f/0"
+    },
+    "updated": "2026-12-20T00:00:01.000Z/0",
+    "fields": {},
+    "sets": {},
+    "notes": [],
+    "desc": {
+     "text": "",
+     "head": null
+    },
+    "claim": {
+     "holder": null,
+     "lost": []
+    },
+    "conflicts": [
+     {
+      "id": "cf-99ad9c26e2a3",
+      "kind": "create",
+      "candidates": [
+       {
+        "op": "4e142889ee14bb205284955f5ce7c30f/0",
+        "hlc": "2026-12-20T00:00:00.000Z/0",
+        "actor": "laptop/claude-code#s1"
+       },
+       {
+        "op": "61d88b464fb5decb319b7233f0f0eb9f/0",
+        "hlc": "2026-12-20T00:00:00.000Z/0",
+        "actor": "desktop/claude-code#s7"
+       }
+      ],
+      "result": "4e142889ee14bb205284955f5ce7c30f/0",
+      "resolved_by": "bf646c4ff1bf278e74674734d0376b37/0"
+     }
+    ]
+   }
+  },
+  "config": {},
+  "asks": {}
+ }
+}

@@ -1,0 +1,136 @@
+{
+ "name": "set-concurrent-add-remove",
+ "description": "Add wins: bravo removes core and m1; alpha concurrently re-adds core. Bravo's remove didn't observe alpha's new add, so core stays; m1 is gone.",
+ "story": [
+  "[2026-12-20T00:00:00.000Z] alpha writes a4981f1e as laptop/claude-code#s1 (hlc 2026-12-20T00:00:00.000Z/0): create mt-0001; add mt-0001 labels=\"core\"; add mt-0001 labels=\"m1\"",
+  "[2026-12-20T00:00:00.000Z] sync alpha <-> bravo",
+  "[2026-12-20T00:00:01.000Z] bravo writes 152be8c6 as desktop/claude-code#s7 (hlc 2026-12-20T00:00:01.000Z/0): remove mt-0001 labels=\"core\"; remove mt-0001 labels=\"m1\"",
+  "[2026-12-20T00:00:01.000Z] alpha writes e2fb0a71 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:01.000Z/0): add mt-0001 labels=\"core\"",
+  "[2026-12-20T00:00:01.000Z] sync alpha <-> bravo"
+ ],
+ "changes": [
+  {
+   "path": "ops/2026-12/20261220T000000000Z-0-a4981f1e76663b281dcd5bc28febfde6.json",
+   "id": "a4981f1e76663b281dcd5bc28febfde6",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:00.000Z/0",
+    "ops": [
+     {
+      "t": "create",
+      "ticket": "mt-0001"
+     },
+     {
+      "field": "labels",
+      "t": "add",
+      "ticket": "mt-0001",
+      "value": "core"
+     },
+     {
+      "field": "labels",
+      "t": "add",
+      "ticket": "mt-0001",
+      "value": "m1"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000001000Z-0-152be8c6582773a6ced8dbd59a367b38.json",
+   "id": "152be8c6582773a6ced8dbd59a367b38",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "desktop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s7"
+    },
+    "hlc": "2026-12-20T00:00:01.000Z/0",
+    "ops": [
+     {
+      "field": "labels",
+      "t": "remove",
+      "ticket": "mt-0001",
+      "value": "core"
+     },
+     {
+      "field": "labels",
+      "t": "remove",
+      "ticket": "mt-0001",
+      "value": "m1"
+     }
+    ],
+    "replica": "bravo",
+    "seen": {
+     "alpha": "2026-12-20T00:00:00.000Z/0"
+    },
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000001000Z-0-e2fb0a71d2091a67dfe2443d3e19e363.json",
+   "id": "e2fb0a71d2091a67dfe2443d3e19e363",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:01.000Z/0",
+    "ops": [
+     {
+      "field": "labels",
+      "t": "add",
+      "ticket": "mt-0001",
+      "value": "core"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  }
+ ],
+ "expect": {
+  "tickets": {
+   "mt-0001": {
+    "created": {
+     "hlc": "2026-12-20T00:00:00.000Z/0",
+     "actor": "laptop/claude-code#s1",
+     "op": "a4981f1e76663b281dcd5bc28febfde6/0"
+    },
+    "updated": "2026-12-20T00:00:01.000Z/0",
+    "fields": {},
+    "sets": {
+     "labels": [
+      "core"
+     ]
+    },
+    "notes": [],
+    "desc": {
+     "text": "",
+     "head": null
+    },
+    "claim": {
+     "holder": null,
+     "lost": []
+    },
+    "conflicts": []
+   }
+  },
+  "config": {},
+  "asks": {}
+ }
+}

@@ -1,0 +1,24 @@
+{
+ "cases": [
+  {
+   "name": "negative wall",
+   "wall": -1,
+   "counter": 0
+  },
+  {
+   "name": "wall after 9999-12-31",
+   "wall": 253402300800000,
+   "counter": 0
+  },
+  {
+   "name": "counter above 2^32-1",
+   "wall": 0,
+   "counter": 4294967296
+  },
+  {
+   "name": "negative counter",
+   "wall": 0,
+   "counter": -1
+  }
+ ]
+}

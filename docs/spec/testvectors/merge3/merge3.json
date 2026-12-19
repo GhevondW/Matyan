@@ -1,0 +1,252 @@
+{
+ "cases": [
+  {
+   "name": "nothing changed",
+   "base": "one\ntwo\nthree\nfour\n",
+   "ours": "one\ntwo\nthree\nfour\n",
+   "theirs": "one\ntwo\nthree\nfour\n",
+   "result": "one\ntwo\nthree\nfour\n",
+   "overlap": false
+  },
+  {
+   "name": "fast-forward: ours is the base",
+   "base": "one\ntwo\nthree\nfour\n",
+   "ours": "one\ntwo\nthree\nfour\n",
+   "theirs": "one\nTWO\nthree\nfour\n",
+   "result": "one\nTWO\nthree\nfour\n",
+   "overlap": false
+  },
+  {
+   "name": "only ours changed",
+   "base": "one\ntwo\nthree\nfour\n",
+   "ours": "one\nTWO\nthree\nfour\n",
+   "theirs": "one\ntwo\nthree\nfour\n",
+   "result": "one\nTWO\nthree\nfour\n",
+   "overlap": false
+  },
+  {
+   "name": "both made the same change",
+   "base": "one\ntwo\nthree\nfour\n",
+   "ours": "one\nTWO\nthree\nfour\n",
+   "theirs": "one\nTWO\nthree\nfour\n",
+   "result": "one\nTWO\nthree\nfour\n",
+   "overlap": false
+  },
+  {
+   "name": "different lines changed",
+   "base": "one\ntwo\nthree\nfour\n",
+   "ours": "ONE\ntwo\nthree\nfour\n",
+   "theirs": "one\ntwo\nthree\nFOUR\n",
+   "result": "ONE\ntwo\nthree\nFOUR\n",
+   "overlap": false
+  },
+  {
+   "name": "insert at start and at end",
+   "base": "one\ntwo\nthree\nfour\n",
+   "ours": "zero\none\ntwo\nthree\nfour\n",
+   "theirs": "one\ntwo\nthree\nfour\nfive\n",
+   "result": "zero\none\ntwo\nthree\nfour\nfive\n",
+   "overlap": false
+  },
+  {
+   "name": "both insert different lines at the start",
+   "base": "one\ntwo\nthree\nfour\n",
+   "ours": "zero\none\ntwo\nthree\nfour\n",
+   "theirs": "nil\none\ntwo\nthree\nfour\n",
+   "result": "nil\none\ntwo\nthree\nfour\n",
+   "overlap": true
+  },
+  {
+   "name": "both insert the same line at the end",
+   "base": "one\ntwo\nthree\nfour\n",
+   "ours": "one\ntwo\nthree\nfour\nfive\n",
+   "theirs": "one\ntwo\nthree\nfour\nfive\n",
+   "result": "one\ntwo\nthree\nfour\nfive\n",
+   "overlap": false
+  },
+  {
+   "name": "deletion and an edit elsewhere",
+   "base": "one\ntwo\nthree\nfour\n",
+   "ours": "one\nthree\nfour\n",
+   "theirs": "one\ntwo\nthree\nFOUR\n",
+   "result": "one\nthree\nFOUR\n",
+   "overlap": false
+  },
+  {
+   "name": "deletion against an edit of the same line",
+   "base": "one\ntwo\nthree\nfour\n",
+   "ours": "one\nthree\nfour\n",
+   "theirs": "one\nTWO\nthree\nfour\n",
+   "result": "one\nTWO\nthree\nfour\n",
+   "overlap": true
+  },
+  {
+   "name": "edits of the same line",
+   "base": "one\ntwo\nthree\nfour\n",
+   "ours": "one\n2\nthree\nfour\n",
+   "theirs": "one\nII\nthree\nfour\n",
+   "result": "one\nII\nthree\nfour\n",
+   "overlap": true
+  },
+  {
+   "name": "adjacent edits overlap",
+   "base": "one\ntwo\nthree\nfour\n",
+   "ours": "one\nTWO\nthree\nfour\n",
+   "theirs": "one\ntwo\nTHREE\nfour\n",
+   "result": "one\ntwo\nTHREE\nfour\n",
+   "overlap": true
+  },
+  {
+   "name": "edits separated by a stable line",
+   "base": "one\ntwo\nthree\nfour\n",
+   "ours": "ONE\ntwo\nthree\nfour\n",
+   "theirs": "one\ntwo\nTHREE\nfour\n",
+   "result": "ONE\ntwo\nTHREE\nfour\n",
+   "overlap": false
+  },
+  {
+   "name": "ours deletes everything, theirs edits",
+   "base": "one\ntwo\nthree\nfour\n",
+   "ours": "",
+   "theirs": "one\nTWO\nthree\nfour\n",
+   "result": "one\nTWO\nthree\nfour\n",
+   "overlap": true
+  },
+  {
+   "name": "both delete everything",
+   "base": "one\ntwo\nthree\nfour\n",
+   "ours": "",
+   "theirs": "",
+   "result": "",
+   "overlap": false
+  },
+  {
+   "name": "all empty",
+   "base": "",
+   "ours": "",
+   "theirs": "",
+   "result": "",
+   "overlap": false
+  },
+  {
+   "name": "empty base, only theirs has text",
+   "base": "",
+   "ours": "",
+   "theirs": "text\n",
+   "result": "text\n",
+   "overlap": false
+  },
+  {
+   "name": "empty base, both add different text",
+   "base": "",
+   "ours": "a\n",
+   "theirs": "b\n",
+   "result": "b\n",
+   "overlap": true
+  },
+  {
+   "name": "empty base, both add the same text",
+   "base": "",
+   "ours": "same\n",
+   "theirs": "same\n",
+   "result": "same\n",
+   "overlap": false
+  },
+  {
+   "name": "missing final newline on the last line",
+   "base": "a\nb",
+   "ours": "a\nb\n",
+   "theirs": "A\nb",
+   "result": "A\nb",
+   "overlap": true
+  },
+  {
+   "name": "theirs removes the final newline",
+   "base": "one\ntwo\nthree\nfour\n",
+   "ours": "one\ntwo\nthree\nfour\n",
+   "theirs": "one\ntwo\nthree\nfour",
+   "result": "one\ntwo\nthree\nfour",
+   "overlap": false
+  },
+  {
+   "name": "ours removes the final newline, theirs edits line one",
+   "base": "one\ntwo\nthree\nfour\n",
+   "ours": "one\ntwo\nthree\nfour",
+   "theirs": "ONE\ntwo\nthree\nfour\n",
+   "result": "ONE\ntwo\nthree\nfour",
+   "overlap": false
+  },
+  {
+   "name": "both append to a last line without newline",
+   "base": "a\nb",
+   "ours": "a\nb\nc",
+   "theirs": "a\nb\nd",
+   "result": "a\nb\nd",
+   "overlap": true
+  },
+  {
+   "name": "CRLF lines differ from LF lines",
+   "base": "a\r\nb\r\n",
+   "ours": "a\r\nB\r\n",
+   "theirs": "a\nb\n",
+   "result": "a\nb\n",
+   "overlap": true
+  },
+  {
+   "name": "repeated lines: the fixed LCS decides",
+   "base": "x\nx\n",
+   "ours": "x\n",
+   "theirs": "x\nx\nx\n",
+   "result": "x\nx\nx\n",
+   "overlap": true
+  },
+  {
+   "name": "repeated lines with edits",
+   "base": "a\nx\nb\nx\nc\n",
+   "ours": "a\nx\nb\nc\n",
+   "theirs": "a\nx\nB\nx\nc\n",
+   "result": "a\nx\nB\nx\nc\n",
+   "overlap": true
+  },
+  {
+   "name": "moved line",
+   "base": "one\ntwo\nthree\nfour\n",
+   "ours": "two\none\nthree\nfour\n",
+   "theirs": "one\ntwo\nthree\nFOUR\n",
+   "result": "two\none\nthree\nFOUR\n",
+   "overlap": false
+  },
+  {
+   "name": "non-ASCII lines",
+   "base": "Մատյան\n--\n日本\n",
+   "ours": "Մատյան!\n--\n日本\n",
+   "theirs": "Մատյան\n--\n日本語\n",
+   "result": "Մատյան!\n--\n日本語\n",
+   "overlap": false
+  },
+  {
+   "name": "adjacent non-ASCII edits overlap",
+   "base": "Մատյան\n日本\n",
+   "ours": "Մատյան!\n日本\n",
+   "theirs": "Մատյան\n日本語\n",
+   "result": "Մատյան\n日本語\n",
+   "overlap": true
+  },
+  {
+   "name": "single line without newline, both edit",
+   "base": "a",
+   "ours": "b",
+   "theirs": "c",
+   "result": "c",
+   "overlap": true
+  },
+  {
+   "name": "blank lines are lines",
+   "base": "a\n\nb\n",
+   "ours": "a\n\n\nb\n",
+   "theirs": "a\nb\n",
+   "result": "a\nb\n",
+   "overlap": true
+  }
+ ]
+}

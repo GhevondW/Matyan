@@ -1,0 +1,112 @@
+{
+ "cases": [
+  {
+   "name": "not a leap year",
+   "text": "2026-02-29T00:00:00.000Z/0"
+  },
+  {
+   "name": "1900 is not a leap year",
+   "text": "1900-02-29T00:00:00.000Z/0"
+  },
+  {
+   "name": "month 13",
+   "text": "2026-13-01T00:00:00.000Z/0"
+  },
+  {
+   "name": "month 00",
+   "text": "2026-00-10T00:00:00.000Z/0"
+  },
+  {
+   "name": "day 32",
+   "text": "2026-12-32T00:00:00.000Z/0"
+  },
+  {
+   "name": "day 00",
+   "text": "2026-12-00T00:00:00.000Z/0"
+  },
+  {
+   "name": "hour 24",
+   "text": "2026-12-20T24:00:00.000Z/0"
+  },
+  {
+   "name": "minute 60",
+   "text": "2026-12-20T23:60:00.000Z/0"
+  },
+  {
+   "name": "leap second",
+   "text": "2016-12-31T23:59:60.000Z/0"
+  },
+  {
+   "name": "lowercase z",
+   "text": "2026-12-20T00:01:12.004z/0"
+  },
+  {
+   "name": "lowercase t",
+   "text": "2026-12-20t00:01:12.004Z/0"
+  },
+  {
+   "name": "no milliseconds",
+   "text": "2026-12-20T00:01:12Z/0"
+  },
+  {
+   "name": "two-digit milliseconds",
+   "text": "2026-12-20T00:01:12.00Z/0"
+  },
+  {
+   "name": "four-digit milliseconds",
+   "text": "2026-12-20T00:01:12.0040Z/0"
+  },
+  {
+   "name": "offset instead of Z",
+   "text": "2026-12-20T00:01:12.004+00:00/0"
+  },
+  {
+   "name": "counter with leading zero",
+   "text": "2026-12-20T00:01:12.004Z/01"
+  },
+  {
+   "name": "negative counter",
+   "text": "2026-12-20T00:01:12.004Z/-1"
+  },
+  {
+   "name": "counter above 2^32-1",
+   "text": "2026-12-20T00:01:12.004Z/4294967296"
+  },
+  {
+   "name": "counter with plus",
+   "text": "2026-12-20T00:01:12.004Z/+1"
+  },
+  {
+   "name": "no counter",
+   "text": "2026-12-20T00:01:12.004Z"
+  },
+  {
+   "name": "empty counter",
+   "text": "2026-12-20T00:01:12.004Z/"
+  },
+  {
+   "name": "before 1970",
+   "text": "1969-12-31T23:59:59.999Z/0"
+  },
+  {
+   "name": "five-digit year",
+   "text": "10000-01-01T00:00:00.000Z/0"
+  },
+  {
+   "name": "space separator",
+   "text": "2026-12-20 00:01:12.004Z/0"
+  },
+  {
+   "name": "trailing space",
+   "text": "2026-12-20T00:01:12.004Z/0 "
+  },
+  {
+   "name": "full-width digits",
+   "text": "２０２６-12-20T00:01:12.004Z/0"
+  },
+  {
+   "name": "empty",
+   "text": ""
+  }
+ ]
+}

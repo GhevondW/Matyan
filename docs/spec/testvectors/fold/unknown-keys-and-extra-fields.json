@@ -1,0 +1,199 @@
+{
+ "name": "unknown-keys-and-extra-fields",
+ "description": "Unknown keys in the change, the actor and an op are kept in the bytes (and the hash) and ignored by the fold. Extra set fields fold as LWW with any JSON value (null included), extra set fields as add-wins sets of strings (the empty string too), unknown note kinds as notes.",
+ "story": [
+  "[2026-12-20T00:00:00.000Z] alpha writes 4b8cbc28 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:00.000Z/0): create mt-0001; set mt-0001 estimate={\"points\":3,\"unit\":\"days\"}; add mt-0001 components=\"fold\"; note mt-0001 review_summary",
+  "[2026-12-20T00:00:00.000Z] sync alpha <-> bravo",
+  "[2026-12-20T00:00:01.000Z] alpha writes 54dcf065 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:01.000Z/0): set mt-0001 estimate=null",
+  "[2026-12-20T00:00:01.000Z] bravo writes b80bd996 as desktop/claude-code#s7 (hlc 2026-12-20T00:00:01.000Z/0): set mt-0001 estimate=[1,2,3]; add mt-0001 components=\"\"",
+  "[2026-12-20T00:00:01.000Z] sync alpha <-> bravo"
+ ],
+ "changes": [
+  {
+   "path": "ops/2026-12/20261220T000000000Z-0-4b8cbc289252fd2de69491332d45b605.json",
+   "id": "4b8cbc289252fd2de69491332d45b605",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1",
+     "tz": "Europe/Yerevan"
+    },
+    "client": {
+     "name": "matyan",
+     "version": "0.1.0"
+    },
+    "hlc": "2026-12-20T00:00:00.000Z/0",
+    "ops": [
+     {
+      "origin": "import",
+      "t": "create",
+      "ticket": "mt-0001"
+     },
+     {
+      "field": "estimate",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": {
+       "points": 3,
+       "unit": "days"
+      }
+     },
+     {
+      "field": "components",
+      "t": "add",
+      "ticket": "mt-0001",
+      "value": "fold"
+     },
+     {
+      "body": "Looks good.",
+      "kind": "review_summary",
+      "t": "note",
+      "ticket": "mt-0001"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000001000Z-0-54dcf065f692cfb87620f1504dbd23d1.json",
+   "id": "54dcf065f692cfb87620f1504dbd23d1",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:01.000Z/0",
+    "ops": [
+     {
+      "field": "estimate",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": null
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000001000Z-0-b80bd996469270964f5188d7970ac7fc.json",
+   "id": "b80bd996469270964f5188d7970ac7fc",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "desktop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s7"
+    },
+    "hlc": "2026-12-20T00:00:01.000Z/0",
+    "ops": [
+     {
+      "field": "estimate",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": [
+       1,
+       2,
+       3
+      ]
+     },
+     {
+      "field": "components",
+      "t": "add",
+      "ticket": "mt-0001",
+      "value": ""
+     }
+    ],
+    "replica": "bravo",
+    "seen": {
+     "alpha": "2026-12-20T00:00:00.000Z/0"
+    },
+    "v": 1
+   }
+  }
+ ],
+ "expect": {
+  "tickets": {
+   "mt-0001": {
+    "created": {
+     "hlc": "2026-12-20T00:00:00.000Z/0",
+     "actor": "laptop/claude-code#s1",
+     "op": "4b8cbc289252fd2de69491332d45b605/0"
+    },
+    "updated": "2026-12-20T00:00:01.000Z/0",
+    "fields": {
+     "estimate": {
+      "value": [
+       1,
+       2,
+       3
+      ],
+      "op": "b80bd996469270964f5188d7970ac7fc/0"
+     }
+    },
+    "sets": {
+     "components": [
+      "",
+      "fold"
+     ]
+    },
+    "notes": [
+     {
+      "id": "4b8cbc289252fd2de69491332d45b605/3",
+      "hlc": "2026-12-20T00:00:00.000Z/0",
+      "actor": "laptop/claude-code#s1",
+      "kind": "review_summary",
+      "body": "Looks good."
+     }
+    ],
+    "desc": {
+     "text": "",
+     "head": null
+    },
+    "claim": {
+     "holder": null,
+     "lost": []
+    },
+    "conflicts": [
+     {
+      "id": "cf-c274264e634d",
+      "kind": "field",
+      "candidates": [
+       {
+        "op": "54dcf065f692cfb87620f1504dbd23d1/0",
+        "hlc": "2026-12-20T00:00:01.000Z/0",
+        "actor": "laptop/claude-code#s1",
+        "value": null
+       },
+       {
+        "op": "b80bd996469270964f5188d7970ac7fc/0",
+        "hlc": "2026-12-20T00:00:01.000Z/0",
+        "actor": "desktop/claude-code#s7",
+        "value": [
+         1,
+         2,
+         3
+        ]
+       }
+      ],
+      "result": "b80bd996469270964f5188d7970ac7fc/0",
+      "resolved_by": null,
+      "field": "estimate"
+     }
+    ]
+   }
+  },
+  "config": {},
+  "asks": {}
+ }
+}

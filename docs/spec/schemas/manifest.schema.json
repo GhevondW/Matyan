@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Matyan manifest (.matyan.toml), format version 1 (format.md 2)",
+  "description": "The TOML document's data model, as JSON. Unknown keys are allowed and must be kept.",
+  "type": "object",
+  "required": [
+    "matyan",
+    "project",
+    "prefix",
+    "data"
+  ],
+  "properties": {
+    "matyan": {
+      "const": 1,
+      "description": "A client MUST refuse a higher version."
+    },
+    "project": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+    },
+    "prefix": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]{0,7}$"
+    },
+    "data": {
+      "type": "string",
+      "anyOf": [
+        {
+          "pattern": "^branch:(?!/)(?!-)(?!@$)(?!(?:.*/)?\\.)(?!.*\\.\\.)(?!.*//)(?!.*@\\{)(?!.*\\.lock(?:/|$))(?!.*[/.]$)[^\\u0000-\\u0020\\u007f~^:?*\\[\\\\]+$",
+          "description": "branch:<name>, a valid git branch name (approximates git check-ref-format)."
+        },
+        {
+          "pattern": "^repo:.+#(?:\\.|(?!/)(?!(?:.*/)?\\.\\.(?:/|$))(?!.*//)(?!.*/$)[^#\\\\\\u0000-\\u001f]+)$",
+          "description": "repo:<git-url>#<path>: the URL is everything before the last '#'; the path is '.' or relative, '/'-separated, with no '#' and no '..' segment."
+        },
+        {
+          "pattern": "^dir:(?!/)(?![A-Za-z]:)(?!.*//)[^\\\\\\u0000-\\u001f]+$",
+          "description": "dir:<path>, relative to the manifest's directory."
+        }
+      ]
+    }
+  }
+}

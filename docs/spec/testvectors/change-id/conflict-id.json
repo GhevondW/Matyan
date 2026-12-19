@@ -1,0 +1,86 @@
+{
+ "cases": [
+  {
+   "kind": "field",
+   "ticket": "mt-7f3k9",
+   "field": "status",
+   "candidates": [
+    "0123456789abcdef0123456789abcdef/0",
+    "fedcba9876543210fedcba9876543210/2"
+   ],
+   "hashed": "[\"field\",\"mt-7f3k9\",\"status\",[\"0123456789abcdef0123456789abcdef/0\",\"fedcba9876543210fedcba9876543210/2\"]]",
+   "id": "cf-9c9cffd77ef5"
+  },
+  {
+   "kind": "desc",
+   "ticket": "mt-7f3k9",
+   "field": null,
+   "candidates": [
+    "0123456789abcdef0123456789abcdef/1",
+    "fedcba9876543210fedcba9876543210/0"
+   ],
+   "hashed": "[\"desc\",\"mt-7f3k9\",null,[\"0123456789abcdef0123456789abcdef/1\",\"fedcba9876543210fedcba9876543210/0\"]]",
+   "id": "cf-bcf1fc01c96e"
+  },
+  {
+   "kind": "claim",
+   "ticket": "mt-7f3k9",
+   "field": null,
+   "candidates": [
+    "0123456789abcdef0123456789abcdef/0",
+    "fedcba9876543210fedcba9876543210/0"
+   ],
+   "hashed": "[\"claim\",\"mt-7f3k9\",null,[\"0123456789abcdef0123456789abcdef/0\",\"fedcba9876543210fedcba9876543210/0\"]]",
+   "id": "cf-d5a59b620377"
+  },
+  {
+   "kind": "delete",
+   "ticket": "mt-7f3k9",
+   "field": null,
+   "candidates": [
+    "fedcba9876543210fedcba9876543210/0",
+    "0123456789abcdef0123456789abcdef/3",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/0"
+   ],
+   "hashed": "[\"delete\",\"mt-7f3k9\",null,[\"fedcba9876543210fedcba9876543210/0\",\"0123456789abcdef0123456789abcdef/3\",\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/0\"]]",
+   "id": "cf-e63b131b6300"
+  },
+  {
+   "kind": "create",
+   "ticket": "mt-7f3k9",
+   "field": null,
+   "candidates": [
+    "0123456789abcdef0123456789abcdef/0",
+    "fedcba9876543210fedcba9876543210/0"
+   ],
+   "hashed": "[\"create\",\"mt-7f3k9\",null,[\"0123456789abcdef0123456789abcdef/0\",\"fedcba9876543210fedcba9876543210/0\"]]",
+   "id": "cf-c032d78c18e0"
+  }
+ ],
+ "cycles": [
+  {
+   "members": [
+    "mt-0001",
+    "mt-0002"
+   ],
+   "hashed": "[\"cycle\",[\"mt-0001\",\"mt-0002\"]]",
+   "id": "cf-90b025a1ac45"
+  },
+  {
+   "members": [
+    "mt-0003",
+    "mt-0005",
+    "mt-0004"
+   ],
+   "hashed": "[\"cycle\",[\"mt-0003\",\"mt-0004\",\"mt-0005\"]]",
+   "id": "cf-1dab8096dda8"
+  },
+  {
+   "members": [
+    "mt-0006"
+   ],
+   "hashed": "[\"cycle\",[\"mt-0006\"]]",
+   "id": "cf-57ae61807f37"
+  }
+ ]
+}

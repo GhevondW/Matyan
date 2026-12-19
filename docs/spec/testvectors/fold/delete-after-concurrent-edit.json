@@ -1,0 +1,174 @@
+{
+ "name": "delete-after-concurrent-edit",
+ "description": "The concurrent edit sorts before the delete: candidates are in total order, so the edit comes first; the result is still the delete.",
+ "story": [
+  "[2026-12-20T00:00:00.000Z] alpha writes 3bb95e95 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:00.000Z/0): create mt-0001; set mt-0001 title=\"Fold engine\"; set mt-0001 status=\"todo\"",
+  "[2026-12-20T00:00:01.000Z] sync alpha <-> bravo",
+  "[2026-12-20T00:00:02.000Z] bravo writes a641f8ae as desktop/claude-code#s7 (hlc 2026-12-20T00:00:02.000Z/0): add mt-0001 labels=\"urgent\"; note mt-0001 comment",
+  "[2026-12-20T00:00:03.000Z] alpha writes 1314dd87 as laptop/sam (hlc 2026-12-20T00:00:03.000Z/0): set mt-0001 deleted=true",
+  "[2026-12-20T00:00:03.000Z] sync alpha <-> bravo"
+ ],
+ "changes": [
+  {
+   "path": "ops/2026-12/20261220T000000000Z-0-3bb95e95258e3869c22d4bc9f43edf16.json",
+   "id": "3bb95e95258e3869c22d4bc9f43edf16",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:00.000Z/0",
+    "ops": [
+     {
+      "t": "create",
+      "ticket": "mt-0001"
+     },
+     {
+      "field": "title",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "Fold engine"
+     },
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "todo"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000002000Z-0-a641f8aec1e75a743cb4141624fb33d3.json",
+   "id": "a641f8aec1e75a743cb4141624fb33d3",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "desktop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s7"
+    },
+    "hlc": "2026-12-20T00:00:02.000Z/0",
+    "ops": [
+     {
+      "field": "labels",
+      "t": "add",
+      "ticket": "mt-0001",
+      "value": "urgent"
+     },
+     {
+      "body": "Working on it.",
+      "kind": "comment",
+      "t": "note",
+      "ticket": "mt-0001"
+     }
+    ],
+    "replica": "bravo",
+    "seen": {
+     "alpha": "2026-12-20T00:00:00.000Z/0"
+    },
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000003000Z-0-1314dd872a4087d847b91dfda272700c.json",
+   "id": "1314dd872a4087d847b91dfda272700c",
+   "change": {
+    "actor": {
+     "kind": "human",
+     "machine": "laptop",
+     "name": "sam"
+    },
+    "hlc": "2026-12-20T00:00:03.000Z/0",
+    "ops": [
+     {
+      "field": "deleted",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": true
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  }
+ ],
+ "expect": {
+  "tickets": {
+   "mt-0001": {
+    "created": {
+     "hlc": "2026-12-20T00:00:00.000Z/0",
+     "actor": "laptop/claude-code#s1",
+     "op": "3bb95e95258e3869c22d4bc9f43edf16/0"
+    },
+    "updated": "2026-12-20T00:00:03.000Z/0",
+    "fields": {
+     "title": {
+      "value": "Fold engine",
+      "op": "3bb95e95258e3869c22d4bc9f43edf16/1"
+     },
+     "status": {
+      "value": "todo",
+      "op": "3bb95e95258e3869c22d4bc9f43edf16/2"
+     },
+     "deleted": {
+      "value": true,
+      "op": "1314dd872a4087d847b91dfda272700c/0"
+     }
+    },
+    "sets": {
+     "labels": [
+      "urgent"
+     ]
+    },
+    "notes": [
+     {
+      "id": "a641f8aec1e75a743cb4141624fb33d3/1",
+      "hlc": "2026-12-20T00:00:02.000Z/0",
+      "actor": "desktop/claude-code#s7",
+      "kind": "comment",
+      "body": "Working on it."
+     }
+    ],
+    "desc": {
+     "text": "",
+     "head": null
+    },
+    "claim": {
+     "holder": null,
+     "lost": []
+    },
+    "conflicts": [
+     {
+      "id": "cf-e014785a67d2",
+      "kind": "delete",
+      "candidates": [
+       {
+        "op": "a641f8aec1e75a743cb4141624fb33d3/0",
+        "hlc": "2026-12-20T00:00:02.000Z/0",
+        "actor": "desktop/claude-code#s7"
+       },
+       {
+        "op": "1314dd872a4087d847b91dfda272700c/0",
+        "hlc": "2026-12-20T00:00:03.000Z/0",
+        "actor": "laptop/sam"
+       }
+      ],
+      "result": "1314dd872a4087d847b91dfda272700c/0",
+      "resolved_by": null
+     }
+    ]
+   }
+  },
+  "config": {},
+  "asks": {}
+ }
+}

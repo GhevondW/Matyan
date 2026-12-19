@@ -1,0 +1,200 @@
+{
+ "name": "claim-conflict-implicit-resolution",
+ "description": "Any op on the ticket by the losing actor whose change saw both claims resolves the claim conflict.",
+ "story": [
+  "[2026-12-20T00:00:00.000Z] alpha writes 3bb95e95 as laptop/claude-code#s1 (hlc 2026-12-20T00:00:00.000Z/0): create mt-0001; set mt-0001 title=\"Fold engine\"; set mt-0001 status=\"todo\"",
+  "[2026-12-20T00:00:01.000Z] sync alpha <-> bravo",
+  "[2026-12-20T00:00:01.000Z] alpha writes 1b0b52cc as laptop/claude-code#s1 (hlc 2026-12-20T00:00:01.000Z/0): claim mt-0001 lease_s=600",
+  "[2026-12-20T00:00:01.000Z] bravo writes 84a88417 as desktop/claude-code#s7 (hlc 2026-12-20T00:00:01.000Z/0): claim mt-0001 lease_s=600",
+  "[2026-12-20T00:00:01.000Z] sync alpha <-> bravo",
+  "[2026-12-20T00:00:02.000Z] bravo writes 554d7bf9 as desktop/claude-code#s7 (hlc 2026-12-20T00:00:02.000Z/0): note mt-0001 worklog",
+  "[2026-12-20T00:00:02.000Z] sync alpha <-> bravo"
+ ],
+ "changes": [
+  {
+   "path": "ops/2026-12/20261220T000000000Z-0-3bb95e95258e3869c22d4bc9f43edf16.json",
+   "id": "3bb95e95258e3869c22d4bc9f43edf16",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:00.000Z/0",
+    "ops": [
+     {
+      "t": "create",
+      "ticket": "mt-0001"
+     },
+     {
+      "field": "title",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "Fold engine"
+     },
+     {
+      "field": "status",
+      "t": "set",
+      "ticket": "mt-0001",
+      "value": "todo"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000001000Z-0-1b0b52cc6321cad8f9d2c5f399834efc.json",
+   "id": "1b0b52cc6321cad8f9d2c5f399834efc",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "laptop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s1"
+    },
+    "hlc": "2026-12-20T00:00:01.000Z/0",
+    "ops": [
+     {
+      "lease_s": 600,
+      "t": "claim",
+      "ticket": "mt-0001"
+     }
+    ],
+    "replica": "alpha",
+    "seen": {},
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000001000Z-0-84a884177f2e18478d93b7307e3bab70.json",
+   "id": "84a884177f2e18478d93b7307e3bab70",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "desktop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s7"
+    },
+    "hlc": "2026-12-20T00:00:01.000Z/0",
+    "ops": [
+     {
+      "lease_s": 600,
+      "t": "claim",
+      "ticket": "mt-0001"
+     }
+    ],
+    "replica": "bravo",
+    "seen": {
+     "alpha": "2026-12-20T00:00:00.000Z/0"
+    },
+    "v": 1
+   }
+  },
+  {
+   "path": "ops/2026-12/20261220T000002000Z-0-554d7bf99dace09942f10cf2749d5285.json",
+   "id": "554d7bf99dace09942f10cf2749d5285",
+   "change": {
+    "actor": {
+     "kind": "agent",
+     "machine": "desktop",
+     "model": "claude-opus-5-5",
+     "name": "claude-code",
+     "session": "s7"
+    },
+    "hlc": "2026-12-20T00:00:02.000Z/0",
+    "ops": [
+     {
+      "body": "Lost the claim; moving to another ticket.",
+      "kind": "worklog",
+      "t": "note",
+      "ticket": "mt-0001"
+     }
+    ],
+    "replica": "bravo",
+    "seen": {
+     "alpha": "2026-12-20T00:00:01.000Z/0"
+    },
+    "v": 1
+   }
+  }
+ ],
+ "expect": {
+  "tickets": {
+   "mt-0001": {
+    "created": {
+     "hlc": "2026-12-20T00:00:00.000Z/0",
+     "actor": "laptop/claude-code#s1",
+     "op": "3bb95e95258e3869c22d4bc9f43edf16/0"
+    },
+    "updated": "2026-12-20T00:00:02.000Z/0",
+    "fields": {
+     "title": {
+      "value": "Fold engine",
+      "op": "3bb95e95258e3869c22d4bc9f43edf16/1"
+     },
+     "status": {
+      "value": "todo",
+      "op": "3bb95e95258e3869c22d4bc9f43edf16/2"
+     }
+    },
+    "sets": {},
+    "notes": [
+     {
+      "id": "554d7bf99dace09942f10cf2749d5285/0",
+      "hlc": "2026-12-20T00:00:02.000Z/0",
+      "actor": "desktop/claude-code#s7",
+      "kind": "worklog",
+      "body": "Lost the claim; moving to another ticket."
+     }
+    ],
+    "desc": {
+     "text": "",
+     "head": null
+    },
+    "claim": {
+     "holder": {
+      "actor": "laptop/claude-code#s1",
+      "op": "1b0b52cc6321cad8f9d2c5f399834efc/0",
+      "since": "2026-12-20T00:00:01.000Z/0",
+      "last_change": "1b0b52cc6321cad8f9d2c5f399834efc",
+      "expires_ms": 1797725401000
+     },
+     "lost": [
+      {
+       "op": "84a884177f2e18478d93b7307e3bab70/0",
+       "actor": "desktop/claude-code#s7"
+      }
+     ]
+    },
+    "conflicts": [
+     {
+      "id": "cf-2c2b6709a42c",
+      "kind": "claim",
+      "candidates": [
+       {
+        "op": "1b0b52cc6321cad8f9d2c5f399834efc/0",
+        "hlc": "2026-12-20T00:00:01.000Z/0",
+        "actor": "laptop/claude-code#s1"
+       },
+       {
+        "op": "84a884177f2e18478d93b7307e3bab70/0",
+        "hlc": "2026-12-20T00:00:01.000Z/0",
+        "actor": "desktop/claude-code#s7"
+       }
+      ],
+      "result": "1b0b52cc6321cad8f9d2c5f399834efc/0",
+      "resolved_by": "554d7bf99dace09942f10cf2749d5285/0"
+     }
+    ]
+   }
+  },
+  "config": {},
+  "asks": {}
+ }
+}
