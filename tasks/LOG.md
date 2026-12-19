@@ -2,6 +2,23 @@
 
 Newest entry first. One entry per session and per checkpoint: date, what was done, decisions made, next step.
 
+## 2026-12-20: M1 checkpoint (fast track)
+
+**Done**
+- Specs: format.md (rewritten after the reference implementation found a description-merge bug), runtime.md, mcp.md, cli.md, ui.md; ADRs 0001–0021; docs/plan.md with 62 tasks.
+- Reference implementation in Python (`tools/refimpl`) with JSON Schemas and 64 golden vector files; CI runs them on three OSes.
+- Rust crates merged: matyan-core (fold, merge3, causality, queries, dump, validation; every vector passes), matyan-store, matyan-index (SQLite, FTS5), matyan-git (plumbing, SHA-1 and SHA-256), matyan-engine and the M1 CLI. 276 tests; `demo/m1.sh` passes.
+
+**Decisions**
+- Branch mode never checks out the data branch: plumbing with a private index (runtime.md 9.1).
+- The incoming gate validates op paths only; other paths are kept and never read (a data repo created with a README must work).
+- Leases end at the earlier of the fold's expiry and local arrival plus the lease (format.md 8.6), so clock skew can't stretch them.
+- Description version texts come from each change's causal past (format.md 8.5); the exact multi-parent base is deferred.
+- Cancelled dependencies unblock; `next` lists stale active work after ready work.
+
+**Next**
+- Merge M2 (MCP), M3 (sync), M4/M5 (links, import) and M6 (TUI) as their agents finish; then dogfood: Matyan tracks itself in this repo.
+
 ## 2026-12-20: Gate 0 approved, fast track
 
 **Done**

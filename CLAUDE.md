@@ -4,7 +4,7 @@ Agent-first ticket tracker that stores its data in git. **Source of truth: [docs
 
 ## Current phase
 
-**Fast track** (the human's instruction, 2026-12-20). Gate 0 is approved. Phases 1–3 are compressed into a short spec in `docs/spec/` and ADRs in `docs/adr/`, and implementation follows in milestones M1–M6 with parallel agents. Milestone checkpoints still apply: tests pass, a demo script, a summary.
+**Fast track, Phase 4: implementation** (the human's instruction, 2026-12-20). Gate 0 is approved; Phases 1–3 were compressed into `docs/spec/`, `docs/adr/` and `docs/plan.md`. M0 and M1 are done (`demo/m0.sh`, `demo/m1.sh`); M2 (MCP), M3 (sync), M4 (agent workflow), M5 (import, dogfood) and M6 (TUI) are in progress with parallel agents. Milestone checkpoints still apply: tests pass, a demo script, a summary.
 
 Phases: 0 Bootstrap → 1 Architecture → 2 Spec → 3 Plan → 4 Implement (milestones M1–M6).
 
