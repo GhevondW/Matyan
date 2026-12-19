@@ -13,11 +13,17 @@ matyan-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 rmcp.workspace = true
-tokio.workspace = true
+# `sync`: the server's state sits behind a FIFO tokio mutex, so tool calls run one at a time,
+# in arrival order (mcp.md section 1).
+tokio = { workspace = true, features = ["sync"] }
 schemars.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+# The `Env` of test projects (a temp MATYAN_HOME, a fixed machine name).
+matyan-store.workspace = true
+# `io-util`: the in-process duplex transport and line reader of the end-to-end tests.
+tokio = { workspace = true, features = ["io-util", "rt", "macros", "sync", "time"] }
 
 [lints]
 workspace = true

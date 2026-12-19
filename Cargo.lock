@@ -857,6 +857,7 @@ version = "0.1.0"
 dependencies = [
  "matyan-core",
  "matyan-engine",
+ "matyan-store",
  "rmcp",
  "schemars",
  "serde",
