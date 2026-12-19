@@ -32,14 +32,14 @@ Index of every task. Update it whenever a task's title, status or milestone chan
 | [T-0026](T-0026-project-state-settings-derived.md) | Project state, settings and query-time derivations | todo | M1 |
 | [T-0027](T-0027-test-vector-runner.md) | Golden test-vector runner | todo | M1 |
 | [T-0028](T-0028-convergence-property-tests.md) | Convergence property tests under shuffles and partitions | todo | M1 |
-| [T-0029](T-0029-manifest-discovery-locations.md) | Manifest, discovery and data locations | in_progress | M1 |
-| [T-0030](T-0030-atomic-io-lock-state-dirs.md) | Atomic file writes, locks and the replica ID | in_progress | M1 |
-| [T-0031](T-0031-global-config-and-trust.md) | Global config and the trust store | in_progress | M1 |
-| [T-0032](T-0032-change-file-io.md) | Change file scanning, reading and writing | in_progress | M1 |
+| [T-0029](T-0029-manifest-discovery-locations.md) | Manifest, discovery and data locations | done | M1 |
+| [T-0030](T-0030-atomic-io-lock-state-dirs.md) | Atomic file writes, locks and the replica ID | done | M1 |
+| [T-0031](T-0031-global-config-and-trust.md) | Global config and the trust store | done | M1 |
+| [T-0032](T-0032-change-file-io.md) | Change file scanning, reading and writing | done | M1 |
 | [T-0033](T-0033-git-runner-and-branch-plumbing.md) | Git runner and data-branch plumbing for branch mode | in_progress | M1 |
-| [T-0034](T-0034-index-schema-ingest-refold.md) | SQLite index schema, ingest and per-ticket refold | in_progress | M1 |
-| [T-0035](T-0035-index-queries.md) | Index queries for list, get, next, inbox and conflicts | in_progress | M1 |
-| [T-0036](T-0036-search-and-rebuild.md) | Full-text search and index rebuild | in_progress | M1 |
+| [T-0034](T-0034-index-schema-ingest-refold.md) | SQLite index schema, ingest and per-ticket refold | done | M1 |
+| [T-0035](T-0035-index-queries.md) | Index queries for list, get, next, inbox and conflicts | done | M1 |
+| [T-0036](T-0036-search-and-rebuild.md) | Full-text search and index rebuild | done | M1 |
 | [T-0037](T-0037-engine-open-init-refresh.md) | Engine open, init and refresh | todo | M1 |
 | [T-0038](T-0038-engine-write-path.md) | Engine change builder and write operations | todo | M1 |
 | [T-0039](T-0039-engine-read-api.md) | Engine read API and output shapes | todo | M1 |

@@ -291,7 +291,7 @@ The fold keeps, per ticket, `holder`: either nothing, or the holder's actor ID, 
 3. `force` is true and C saw `last_change`: the ticket has no holder.
 4. Otherwise: ignored.
 
-Whether a ticket is claimed *right now* is decided at query time, not by the fold: there is a holder and `now_ms < expires_ms`.
+Whether a ticket is claimed *right now* is decided at query time, not by the fold: there is a holder and `now_ms` is before the lease's end. The lease ends at the earlier of `expires_ms` and the local time this replica first stored the holder's `last_change` plus `1000·L`. The local bound keeps a clock that runs far ahead from making a lease last too long. It is a local judgement, so replicas may disagree for as long as a sync takes; who holds the claim is still decided by the fold alone.
 
 ### 8.7 Conflicts
 
