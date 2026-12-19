@@ -106,14 +106,28 @@ pub enum Command {
     Sync(Rest),
     /// The project's state and sync status (milestone M3).
     Status(Rest),
-    /// The terminal UI (milestone M6).
-    Ui(Rest),
+    /// The terminal UI: board, ticket detail, inbox and conflict review.
+    Ui(UiArgs),
     /// The MCP server (milestone M2).
     Mcp(Rest),
     /// Import tasks/*.md (milestone M5).
     Import(Rest),
     /// Link commits to tickets (milestone M4).
     Link(Rest),
+}
+
+/// `matyan ui [--inbox | --conflicts | --ticket <id>]` (cli.md 6.25).
+#[derive(Debug, Args)]
+pub struct UiArgs {
+    /// Open on the inbox.
+    #[arg(long, conflicts_with_all = ["conflicts", "ticket"])]
+    pub inbox: bool,
+    /// Open on the conflict review.
+    #[arg(long, conflicts_with = "ticket")]
+    pub conflicts: bool,
+    /// Open on one ticket.
+    #[arg(long, value_name = "id")]
+    pub ticket: Option<String>,
 }
 
 /// Arguments of a command that is not implemented yet.

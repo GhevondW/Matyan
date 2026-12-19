@@ -15,6 +15,7 @@ path = "src/main.rs"
 matyan-core.workspace = true
 matyan-engine.workspace = true
 matyan-mcp.workspace = true
+matyan-tui = { path = "../matyan-tui" }
 serde_json.workspace = true
 clap.workspace = true
 anyhow.workspace = true

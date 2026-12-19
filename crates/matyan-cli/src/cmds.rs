@@ -292,11 +292,54 @@ pub fn run(ctx: &mut Ctx, cmd: &Command) -> Result<Output> {
         Command::Doctor(a) => doctor(ctx, a),
         Command::Sync(_) => Err(not_implemented("sync", "M3")),
         Command::Status(_) => Err(not_implemented("status", "M3")),
-        Command::Ui(_) => Err(not_implemented("ui", "M6")),
+        Command::Ui(a) => ui(ctx, a),
         Command::Mcp(_) => Err(not_implemented("mcp", "M2")),
         Command::Import(_) => Err(not_implemented("import", "M5")),
         Command::Link(_) => Err(not_implemented("link scan", "M4")),
     }
+}
+
+// ----- ui ------------------------------------------------------------------------------------
+
+/// `matyan ui` (cli.md 6.25, ui.md): the TUI on the project, as the CLI's actor.
+fn ui(ctx: &mut Ctx, a: &UiArgs) -> Result<Output> {
+    if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
+        return Err(Error::arg("matyan ui needs a terminal"));
+    }
+    let cwd = ctx.cwd()?;
+    let manifest = match &ctx.g.project {
+        Some(p) => Some(machine::manifest_for_project(
+            &OpenOptions::from_process(&cwd).env,
+            p,
+        )?),
+        None => None,
+    };
+    let actor_env = ctx.actor_env.clone();
+    let command = ctx.command.clone();
+    let options: matyan_tui::OptionsFn = std::sync::Arc::new(move || {
+        let mut o = OpenOptions::from_process(&cwd);
+        o.manifest = manifest.clone();
+        o.actor_env = Some(actor_env.clone());
+        o.command = Some(command.clone());
+        o
+    });
+    let mut engine = Engine::open(matyan_tui::tui_options(options()))?;
+    let start = match (&a.ticket, a.inbox, a.conflicts) {
+        (Some(t), _, _) => matyan_tui::Start::Ticket(engine.resolve_ticket(t)?.to_string()),
+        (None, true, _) => matyan_tui::Start::Inbox,
+        (None, _, true) => matyan_tui::Start::Conflicts,
+        _ => matyan_tui::Start::Board,
+    };
+    let backend = matyan_tui::EngineBackend::from_engine(engine, options);
+    matyan_tui::run_with(
+        backend,
+        matyan_tui::RunOptions {
+            start,
+            tz_offset_min: None,
+        },
+    )
+    .map_err(|e| Error::internal(format!("the terminal failed: {e}")))?;
+    Ok(Output::new(json!({}), ""))
 }
 
 // ----- init and trust ------------------------------------------------------------------------
