@@ -61,6 +61,7 @@ pub(crate) struct Invocation {
 /// `ControlPersist` master, a detached helper) still holds the pipes open.
 const PIPE_GRACE: Duration = Duration::from_millis(1500);
 /// How long a `SIGTERM`ed process group gets before `SIGKILL` (runtime.md section 9.2).
+#[cfg(unix)]
 const TERM_GRACE: Duration = Duration::from_secs(2);
 
 type SharedBuf = Arc<Mutex<Vec<u8>>>;
