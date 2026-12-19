@@ -800,6 +800,7 @@ dependencies = [
  "matyan-core",
  "matyan-engine",
  "matyan-mcp",
+ "matyan-tui",
  "ratatui",
  "serde_json",
  "tempfile",
@@ -876,6 +877,19 @@ dependencies = [
  "tempfile",
  "thiserror",
  "toml",
+]
+
+[[package]]
+name = "matyan-tui"
+version = "0.1.0"
+dependencies = [
+ "matyan-core",
+ "matyan-engine",
+ "matyan-store",
+ "ratatui",
+ "serde_json",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]

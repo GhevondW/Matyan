@@ -1,0 +1,24 @@
+[package]
+name = "matyan-tui"
+description = "Matyan's terminal UI (matyan ui): board, ticket detail, inbox, conflict review and sync."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+matyan-core.workspace = true
+matyan-engine.workspace = true
+# The TUI; its crossterm backend is re-exported as ratatui::crossterm.
+ratatui.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+# The engine adapter's test opens a real project in a temp directory.
+matyan-store.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true
