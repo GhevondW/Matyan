@@ -4,8 +4,10 @@ on:
   push:
   pull_request:
 
-# Third-party actions used here, and why: actions/checkout and actions/setup-python are
-# GitHub's own; Swatinem/rust-cache caches cargo builds so CI stays fast on three OSes.
+# Third-party actions used here, and why: actions/setup-python is GitHub's own;
+# Swatinem/rust-cache caches cargo builds so CI stays fast on three OSes.
+# The checkout is plain git: this repository uses SHA-256 objects, and actions/checkout
+# fails to fetch a SHA-256 commit by its ID ("couldn't find remote ref").
 
 jobs:
   test:
@@ -16,7 +18,15 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out (SHA-256 repository, fetched by ref)
+        shell: bash
+        run: |
+          git config --global core.autocrlf false
+          git init --quiet --object-format=sha256 .
+          git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
+          git fetch --quiet --depth=1 origin "${{ github.ref }}"
+          git checkout --quiet --detach FETCH_HEAD
+          git log -1 --format='checked out %H'
       - name: Install the pinned Rust toolchain (rust-toolchain.toml)
         run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy
       - uses: Swatinem/rust-cache@v2

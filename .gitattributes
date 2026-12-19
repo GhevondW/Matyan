@@ -1,0 +1,4 @@
+# Keep every text file LF on every OS.
+* text=auto eol=lf
+# Golden test vectors are byte-exact: never convert them.
+docs/spec/testvectors/** -text
