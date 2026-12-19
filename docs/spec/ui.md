@@ -26,11 +26,11 @@ Menus, forms and confirmations open as boxes in the middle of the screen. `Esc` 
 
 ### 2.1 Status bar
 
-Segments, separated by ` | `, each shown only when it applies, in this order:
+Segments, separated by ` | `, each shown only when it applies, in this order. When they don't fit, `pending`, `ahead/behind`, `last fetch` and `no remote` are left out first; the alarms and the screen's own segment stay.
 
 | Segment | Meaning |
 |---|---|
-| `pending <n>` | Change files not yet committed (D20). |
+| `pending <n>` | Change files not yet committed (D20). Not shown in `dir:` mode. |
 | `ahead <n>, behind <n>` | Commits not pushed and commits not merged, as of the last fetch. `not fetched yet` before the first one. |
 | `last fetch <dur> ago` | Time since the last successful fetch by any process on this machine; `never fetched`. |
 | `syncing: <step>` | While a sync runs: `commit`, `fetch`, `merge`, `push`, `push (try 2/5)`. |
@@ -97,7 +97,7 @@ Lowercase letters act on the selection; uppercase letters are for actions that a
 | Key | Action |
 |---|---|
 | `Enter` | Open the ticket (section 5). |
-| `n` | New ticket: a form with title (required), type, priority, labels and status; `e` in the form writes the description in the editor; `Enter` creates it. |
+| `n` | New ticket: a form with title (required), type, priority, labels and status; `Ctrl-E` in the form writes the description in the editor (`e` types into the fields); `Enter` creates it. |
 | `m` | Move: choose a status from a menu (below). |
 | `[`, `]` | Move to the previous or next status in the project's `statuses` order. |
 | `p`, then `0`–`4` | Set the priority. |
@@ -250,8 +250,8 @@ A choice that doesn't apply to a row is refused with a message on the toast line
 
 **Other kinds:**
 
-- **`created`** (an ID collision: two tickets created with the same ID on two machines): `o`, `t` or a number splits them. The chosen candidate keeps the ID, and the other creation is copied to a new ticket linked `split_from:<id>` (mcp.md section 3.7). `m` keeps them as one ticket.
-- **`claim`** (two agents claimed the ticket at once on two machines): the losing agent has already been told. `m` dismisses the conflict; `f` force-releases the holder's claim.
+- **`created`** (an ID collision: two tickets created with the same ID on two machines): splitting is deferred in v1 (mcp.md section 3.7), so `o`, `t` and numbers are refused with a message. `m` keeps them as one ticket; `e` sets a field (`<name> = <value>`) and resolves with `edit`; to separate the work, create a new ticket and link it `split_from:<id>`.
+- **`claim`** (two agents claimed the ticket at once on two machines): the losing agent has already been told. `m` dismisses the conflict (`resolve` with `dismiss`); `f` force-releases the holder's claim (`release` with `force`) and resolves the conflict with `keep`, in the same change.
 - **`cycle`** (dependencies that form a loop): the row shows the loop, `mt-a -> mt-b -> mt-a`. `x` opens the list of its dependencies; removing one breaks the loop. That write is a `remove deps`, not a `resolve`; the row disappears once the loop is gone.
 
 ### 6.4 Saving
