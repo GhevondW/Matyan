@@ -6,7 +6,7 @@ Index of every task. Update it whenever a task's title, status or milestone chan
 |---|---|---|---|
 | [T-0001](T-0001-bootstrap-repo.md) | Bootstrap the repository skeleton and task tracking | done | P0 |
 | [T-0002](T-0002-clarifying-questions.md) | Ask the Phase 1 clarifying questions and record the answers | todo | P1 |
-| [T-0003](T-0003-prior-art-survey.md) | Survey prior art and summarize what to copy and avoid | todo | P1 |
+| [T-0003](T-0003-prior-art-survey.md) | Survey prior art and summarize what to copy and avoid | done | P1 |
 | [T-0004](T-0004-language-and-license.md) | Record the Rust decision and choose the toolchain and license | todo | P1 |
 | [T-0005](T-0005-process-model.md) | Decide the process model and worktree discovery | todo | P1 |
 | [T-0006](T-0006-op-storage-and-format-evolution.md) | Design op storage, IDs, compaction and format evolution | todo | P1 |
