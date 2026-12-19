@@ -24,4 +24,4 @@ Matyan's own tasks move from `tasks/*.md` into Matyan, on the `matyan-data` bran
 **Lane:** coordinator. **Owns:** `.matyan.toml`, `.mcp.json`, `CLAUDE.md`, `tasks/README.md`, `tasks/BOARD.md`.
 
 ## Handoff
-Not started.
+Next: switch this repository to Matyan (branch mode, import tasks/, .mcp.json, CLAUDE.md), after T-0076.

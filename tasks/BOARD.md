@@ -36,7 +36,7 @@ Index of every task. Update it whenever a task's title, status or milestone chan
 | [T-0030](T-0030-atomic-io-lock-state-dirs.md) | Atomic file writes, locks and the replica ID | done | M1 |
 | [T-0031](T-0031-global-config-and-trust.md) | Global config and the trust store | done | M1 |
 | [T-0032](T-0032-change-file-io.md) | Change file scanning, reading and writing | done | M1 |
-| [T-0033](T-0033-git-runner-and-branch-plumbing.md) | Git runner and data-branch plumbing for branch mode | in_progress | M1 |
+| [T-0033](T-0033-git-runner-and-branch-plumbing.md) | Git runner and data-branch plumbing for branch mode | done | M1 |
 | [T-0034](T-0034-index-schema-ingest-refold.md) | SQLite index schema, ingest and per-ticket refold | done | M1 |
 | [T-0035](T-0035-index-queries.md) | Index queries for list, get, next, inbox and conflicts | done | M1 |
 | [T-0036](T-0036-search-and-rebuild.md) | Full-text search and index rebuild | done | M1 |
@@ -56,23 +56,23 @@ Index of every task. Update it whenever a task's title, status or milestone chan
 | [T-0050](T-0050-mcp-token-budgets.md) | MCP response token budgets | done | M2 |
 | [T-0051](T-0051-many-agents-concurrency-tests.md) | Many agents on one machine concurrency tests | done | M2 |
 | [T-0052](T-0052-m2-checkpoint.md) | M2 checkpoint with demo script | done | M2 |
-| [T-0053](T-0053-git-commit-fetch-inspect-merge.md) | Git plumbing commit, fetch and union merge | in_progress | M3 |
-| [T-0054](T-0054-git-push-status-clone.md) | Git push, unpushed status and bare data-repo clone | in_progress | M3 |
-| [T-0055](T-0055-engine-sync-validity-gate.md) | Engine sync procedure with the validity gate | todo | M3 |
-| [T-0056](T-0056-repo-mode-and-pointer-manifests.md) | Repo mode and pointer manifests | todo | M3 |
-| [T-0057](T-0057-status-doctor-sync-commands.md) | Status, doctor and the sync commands | todo | M3 |
-| [T-0058](T-0058-multi-machine-sync-tests.md) | Multi-machine sync tests with local bare repos | todo | M3 |
-| [T-0059](T-0059-sync-before-claim.md) | Sync before claim | todo | M3 |
-| [T-0060](T-0060-m3-checkpoint.md) | M3 checkpoint with demo script | todo | M3 |
-| [T-0061](T-0061-dependencies-and-ready-work.md) | Dependencies and ready work end to end | todo | M4 |
-| [T-0062](T-0062-claim-leases-and-claim-loss-notices.md) | Claim leases, takeover and claim-loss notices | todo | M4 |
-| [T-0063](T-0063-handoff-and-resume.md) | Handoff and resume across sessions | todo | M4 |
-| [T-0064](T-0064-inbox-ask-human-answer.md) | Inbox, ask_human and answer | todo | M4 |
-| [T-0065](T-0065-conflict-review-cli-mcp.md) | Conflict review and resolution via CLI and MCP | todo | M4 |
-| [T-0066](T-0066-human-only-and-status-rules.md) | Human-only transitions and status rules | todo | M4 |
-| [T-0067](T-0067-commit-trailer-links.md) | Commit-trailer links with link scan | todo | M4 |
-| [T-0068](T-0068-m4-checkpoint.md) | M4 checkpoint with demo script | todo | M4 |
-| [T-0069](T-0069-import-tasks-markdown.md) | Import of tasks Markdown files | todo | M5 |
+| [T-0053](T-0053-git-commit-fetch-inspect-merge.md) | Git plumbing commit, fetch and union merge | done | M3 |
+| [T-0054](T-0054-git-push-status-clone.md) | Git push, unpushed status and bare data-repo clone | done | M3 |
+| [T-0055](T-0055-engine-sync-validity-gate.md) | Engine sync procedure with the validity gate | done | M3 |
+| [T-0056](T-0056-repo-mode-and-pointer-manifests.md) | Repo mode and pointer manifests | done | M3 |
+| [T-0057](T-0057-status-doctor-sync-commands.md) | Status, doctor and the sync commands | done | M3 |
+| [T-0058](T-0058-multi-machine-sync-tests.md) | Multi-machine sync tests with local bare repos | done | M3 |
+| [T-0059](T-0059-sync-before-claim.md) | Sync before claim | done | M3 |
+| [T-0060](T-0060-m3-checkpoint.md) | M3 checkpoint with demo script | done | M3 |
+| [T-0061](T-0061-dependencies-and-ready-work.md) | Dependencies and ready work end to end | done | M4 |
+| [T-0062](T-0062-claim-leases-and-claim-loss-notices.md) | Claim leases, takeover and claim-loss notices | done | M4 |
+| [T-0063](T-0063-handoff-and-resume.md) | Handoff and resume across sessions | done | M4 |
+| [T-0064](T-0064-inbox-ask-human-answer.md) | Inbox, ask_human and answer | done | M4 |
+| [T-0065](T-0065-conflict-review-cli-mcp.md) | Conflict review and resolution via CLI and MCP | done | M4 |
+| [T-0066](T-0066-human-only-and-status-rules.md) | Human-only transitions and status rules | done | M4 |
+| [T-0067](T-0067-commit-trailer-links.md) | Commit-trailer links with link scan | done | M4 |
+| [T-0068](T-0068-m4-checkpoint.md) | M4 checkpoint with demo script | done | M4 |
+| [T-0069](T-0069-import-tasks-markdown.md) | Import of tasks Markdown files | done | M5 |
 | [T-0070](T-0070-matyan-tracks-itself.md) | Switch Matyan to track itself | todo | M5 |
 | [T-0071](T-0071-m5-checkpoint.md) | M5 checkpoint with demo script | todo | M5 |
 | [T-0072](T-0072-tui-shell-status-bar-sync.md) | TUI app shell, status bar and sync key | done | M6 |
