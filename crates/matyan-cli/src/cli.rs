@@ -102,10 +102,10 @@ pub enum Command {
     Views(ViewsArgs),
     /// Check the project and repair what is local.
     Doctor(DoctorArgs),
-    /// Commit, fetch, merge and push (milestone M3).
-    Sync(Rest),
-    /// The project's state and sync status (milestone M3).
-    Status(Rest),
+    /// Commit, fetch, merge and push.
+    Sync(SyncArgs),
+    /// The project's state and sync status.
+    Status(StatusArgs),
     /// The terminal UI: board, ticket detail, inbox and conflict review.
     Ui(UiArgs),
     /// The MCP server (milestone M2).
@@ -532,3 +532,13 @@ pub struct DoctorArgs {
     #[arg(long)]
     pub quarantine: bool,
 }
+
+#[derive(Debug, Args)]
+pub struct SyncArgs {
+    /// Commit, fetch and merge, but don't push.
+    #[arg(long)]
+    pub no_push: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct StatusArgs {}

@@ -202,6 +202,9 @@ pub fn print_err(
             if let Some(cur) = &e.current {
                 m.insert("current".into(), json!(cur));
             }
+            if let Some(s) = &e.sync {
+                m.insert("sync".into(), json!(s));
+            }
             print_stdout(&format!("{}\n", Value::Object(m)));
         }
         Format::Compact => {

@@ -94,6 +94,7 @@ impl Engine {
             }
         }
         if opts.fix {
+            fixed.extend(self.fix_git()?);
             fixed.extend(self.with_write_lock(|e| e.fix_locked())?);
         }
         if opts.quarantine {
@@ -187,16 +188,7 @@ impl Engine {
             )
         });
 
-        checks.push(check(
-            "incoming",
-            Level::Ok,
-            if self.git.is_some() {
-                "no refused fetch recorded"
-            } else {
-                "not used (dir: data has no sync)"
-            },
-            Vec::new(),
-        ));
+        checks.push(self.incoming_check());
 
         checks.push(self.git_check());
 
@@ -367,6 +359,13 @@ impl Engine {
                     ));
                 }
             }
+            Ok(None) if g.is_repo_mode() => {
+                level = Level::Warn;
+                details.push(format!(
+                    "the data repo has no branch {} yet; the first sync creates it",
+                    g.branch
+                ));
+            }
             Ok(None) => {
                 level = Level::Fail;
                 details.push(format!("the data branch {} does not exist", g.branch));
@@ -376,7 +375,24 @@ impl Engine {
                 details.push(e.message.clone());
             }
         }
+        if g.repo.is_some() {
+            let (l, d) = self.git_data_checks();
+            if l == Level::Fail || (l == Level::Warn && level == Level::Ok) {
+                level = l;
+            }
+            details.extend(d);
+            if let Some(err) = crate::sync::LastFetch::load(&self.locs.last_fetch_path()).error {
+                if level == Level::Ok {
+                    level = Level::Warn;
+                }
+                details.push(format!(
+                    "the last fetch failed ({}): {}",
+                    err.kind, err.message
+                ));
+            }
+        }
         if let Some(repo) = &g.repo
+            && !g.is_repo_mode()
             && let Ok(w) = repo.worktrees_on_branch(&g.branch)
             && !w.is_empty()
         {

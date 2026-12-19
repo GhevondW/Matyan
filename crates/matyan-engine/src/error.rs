@@ -104,6 +104,9 @@ pub struct Error {
     pub invalid_files: Vec<BadFile>,
     /// `E_AMBIGUOUS`: the IDs or paths that match.
     pub matches: Vec<String>,
+    /// `E_SYNC` and `E_REMOTE_INVALID` from [`crate::Engine::sync`]: the sync report, with
+    /// what was done before the failure.
+    pub sync: Option<Box<crate::sync::SyncReport>>,
 }
 
 /// The engine's result type.
@@ -119,6 +122,7 @@ impl Error {
             current: None,
             invalid_files: Vec::new(),
             matches: Vec::new(),
+            sync: None,
         }
     }
 

@@ -219,6 +219,9 @@ pub struct ClaimResult {
     /// The project has a remote and the claim hasn't been pushed: other machines see it only
     /// after the next sync.
     pub local_until_sync: bool,
+    /// With `sync_before_claim`: what the syncs around the claim did.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sync: Option<crate::sync_claim::ClaimSync>,
 }
 
 /// `release` (mcp.md 5.5).
@@ -984,10 +987,22 @@ impl Engine {
     }
 
     /// Claims or renews (mcp.md 5.4), with the start rule.
+    /// With `sync_before_claim`, syncs before and after (mcp.md 3.5; `sync_claim.rs`).
     pub fn claim(&mut self, req: &ClaimRequest) -> Result<ClaimResult> {
         if let Some(l) = req.lease_s {
             check_lease(l)?;
         }
+        let mut sync = self.claim_sync_before()?;
+        let mut r = self.claim_now(req)?;
+        if let Some(cs) = sync.as_mut() {
+            self.claim_sync_after(cs);
+            r.local_until_sync = !cs.pushed;
+        }
+        r.sync = sync;
+        Ok(r)
+    }
+
+    fn claim_now(&mut self, req: &ClaimRequest) -> Result<ClaimResult> {
         self.op(|e| {
             let mut tid = None;
             let r = e.commit(|p| {
@@ -1029,6 +1044,7 @@ impl Engine {
             status: plan.status.clone(),
             lease_s: plan.lease_s,
             local_until_sync: self.remote().is_some(),
+            sync: None,
         })
     }
 
@@ -1191,10 +1207,22 @@ impl Engine {
 
     /// `next` with `claim` (mcp.md 5.1): claims the first ready ticket, or the first stale one
     /// when none is ready, deciding under the write lock so two agents never get the same one.
+    /// With `sync_before_claim`, syncs before and after (mcp.md 3.5; `sync_claim.rs`).
     pub fn next_claim(&mut self, req: &NextClaimRequest) -> Result<NextClaimResult> {
         if let Some(l) = req.lease_s {
             check_lease(l)?;
         }
+        let mut sync = self.claim_sync_before()?;
+        let mut r = self.next_claim_now(req)?;
+        if let (Some(cs), Some(c)) = (sync.as_mut(), r.claim.as_mut()) {
+            self.claim_sync_after(cs);
+            c.local_until_sync = !cs.pushed;
+            c.sync = sync;
+        }
+        Ok(r)
+    }
+
+    fn next_claim_now(&mut self, req: &NextClaimRequest) -> Result<NextClaimResult> {
         self.op(|e| {
             let replica = e.replica.clone();
             let c = e.commit(|p| {

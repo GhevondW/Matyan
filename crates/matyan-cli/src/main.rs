@@ -4,6 +4,7 @@
 
 mod cli;
 mod cmds;
+mod cmds_sync;
 mod human;
 mod output;
 mod session;

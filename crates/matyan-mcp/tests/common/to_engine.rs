@@ -287,6 +287,7 @@ pub fn claim(c: &ClaimOut, now: u64) -> ClaimResult {
         status: c.status.as_ref().map(status),
         lease_s: c.lease_s as u32,
         local_until_sync: c.local_until_sync,
+        sync: None,
     }
 }
 
