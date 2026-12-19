@@ -99,6 +99,9 @@ pub enum Op {
         ticket: TicketId,
         conflict: String,
         choice: String,
+        /// The chosen candidate, when `choice` is `ours` or `theirs` (informational).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pick: Option<OpId>,
     },
     Ask {
         question: String,

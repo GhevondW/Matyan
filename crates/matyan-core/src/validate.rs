@@ -315,6 +315,8 @@ fn check_op(op: &Op) -> Result<(), ValidationError> {
         Op::Note { kind, body, .. } => {
             if !ids::is_name(kind) {
                 bad("`kind` must be a name")
+            } else if kind == "revision" {
+                bad("note kind `revision` is reserved for synthetic notes")
             } else if body.is_empty() || body.len() > MAX_TEXT_BYTES {
                 bad("`body` must be 1 to 65,536 bytes")
             } else {
@@ -332,6 +334,7 @@ fn check_op(op: &Op) -> Result<(), ValidationError> {
         Op::Resolve {
             conflict, choice, ..
         } => {
+            // `pick`, if present, is already a valid op ID (typed parse).
             if !is_conflict_id(conflict) {
                 bad("`conflict` must be `cf-` and 12 hex characters")
             } else if !["keep", "ours", "theirs", "edit", "dismiss"].contains(&choice.as_str()) {
