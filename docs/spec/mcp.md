@@ -299,7 +299,7 @@ The examples are independent snapshots of one project, `matyan` with prefix `mt`
 
 ### 5.1 `next`
 
-**Description:** "List ready tickets (todo, dependencies done, not claimed by others), best first. With claim:true, claim the first one and return its details."
+**Description:** "List ready tickets (todo, dependencies done or cancelled, not claimed by others), best first. With claim:true, claim the first one and return its details."
 
 | Parameter | Type | Required | Default | Description |
 |---|---|---|---|---|
@@ -311,7 +311,7 @@ The examples are independent snapshots of one project, `matyan` with prefix `mt`
 | `start` | boolean | no | `true` | With `claim`: apply the start rule (section 3.4). |
 | `detail` | `"compact"` \| `"full"` | no | `"compact"` | |
 
-Ready work is defined in format.md section 8.9: not deleted, status category `todo`, every dependency deleted or done, not claimed right now by someone else; ordered by priority, then by `created`. After the ready tickets, `next` also lists **stale** work, flagged `stale`: tickets in status category `active` with no valid claim (a session died and its lease ran out), with every dependency deleted or done, ordered the same way. `claim: true` takes a stale ticket only when no ticket is ready.
+Ready work is defined in format.md section 8.9: not deleted, status category `todo`, every dependency deleted, done or cancelled, not claimed right now by someone else; ordered by priority, then by `created`. After the ready tickets, `next` also lists **stale** work, flagged `stale`: tickets in status category `active` with no valid claim (a session died and its lease ran out), with every dependency deleted, done or cancelled, ordered the same way. `claim: true` takes a stale ticket only when no ticket is ready.
 
 **Output.** Without `claim`: `ready <n>, showing <k>:` and one T-line per ticket. With `claim`: the first line of `claim` (section 5.4), then `; <n> more ready`, then the ticket's G-block. If this session already holds tickets, the first line is `you hold: <id>, <id>`. With no ready ticket the body is one line that explains why, so the agent can decide what to do:
 

@@ -24,6 +24,7 @@ ACCEPT = [
     ("escaped non-ASCII becomes literal", r'"\u00e9\u0544"'),
     ("surrogate pair escape becomes a 4-byte character", r'"\ud83d\ude00"'),
     ("astral character literal", '"\U0001f600"'),
+    ("64 levels of nesting around a scalar", "[" * 64 + "1" + "]" * 64),
     ("uppercase hex in escapes", r'"\u00E9\uD83D\uDE00"'),
     ("an already canonical change object",
      '{"actor":{"kind":"agent","machine":"laptop","name":"claude-code"},"hlc":"2026-12-20T00:01:12.004Z/0",'

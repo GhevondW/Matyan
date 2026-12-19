@@ -21,17 +21,17 @@ Index of every task. Update it whenever a task's title, status or milestone chan
 | [T-0015](T-0015-cargo-workspace-and-stubs.md) | Create the Cargo workspace with stub crates and the module tree | done | M0 |
 | [T-0016](T-0016-ci-three-os.md) | Set up CI on Linux, macOS and Windows | done | M0 |
 | [T-0017](T-0017-m0-checkpoint.md) | M0 checkpoint with demo script | done | M0 |
-| [T-0018](T-0018-canonical-json-and-hashes.md) | Canonical JSON and content hashes | in_progress | M1 |
-| [T-0019](T-0019-hlc-and-file-names.md) | Hybrid logical clock and change file names | in_progress | M1 |
-| [T-0020](T-0020-merge3.md) | Line-based three-way merge | todo | M1 |
-| [T-0021](T-0021-change-model-and-validation.md) | Change model, parsing and validation | in_progress | M1 |
-| [T-0022](T-0022-fold-skeleton-lww-sets-notes.md) | Fold skeleton with causality, LWW fields, sets and notes | todo | M1 |
-| [T-0023](T-0023-description-fold.md) | Description fold with revisions and desc conflicts | todo | M1 |
-| [T-0024](T-0024-claim-fold.md) | Claim fold with leases and claim conflicts | todo | M1 |
-| [T-0025](T-0025-delete-create-conflicts-and-resolution.md) | Delete and create conflicts and conflict resolution | todo | M1 |
-| [T-0026](T-0026-project-state-settings-derived.md) | Project state, settings and query-time derivations | todo | M1 |
-| [T-0027](T-0027-test-vector-runner.md) | Golden test-vector runner | todo | M1 |
-| [T-0028](T-0028-convergence-property-tests.md) | Convergence property tests under shuffles and partitions | todo | M1 |
+| [T-0018](T-0018-canonical-json-and-hashes.md) | Canonical JSON and content hashes | done | M1 |
+| [T-0019](T-0019-hlc-and-file-names.md) | Hybrid logical clock and change file names | done | M1 |
+| [T-0020](T-0020-merge3.md) | Line-based three-way merge | done | M1 |
+| [T-0021](T-0021-change-model-and-validation.md) | Change model, parsing and validation | done | M1 |
+| [T-0022](T-0022-fold-skeleton-lww-sets-notes.md) | Fold skeleton with causality, LWW fields, sets and notes | done | M1 |
+| [T-0023](T-0023-description-fold.md) | Description fold with revisions and desc conflicts | done | M1 |
+| [T-0024](T-0024-claim-fold.md) | Claim fold with leases and claim conflicts | done | M1 |
+| [T-0025](T-0025-delete-create-conflicts-and-resolution.md) | Delete and create conflicts and conflict resolution | done | M1 |
+| [T-0026](T-0026-project-state-settings-derived.md) | Project state, settings and query-time derivations | done | M1 |
+| [T-0027](T-0027-test-vector-runner.md) | Golden test-vector runner | done | M1 |
+| [T-0028](T-0028-convergence-property-tests.md) | Convergence property tests under shuffles and partitions | done | M1 |
 | [T-0029](T-0029-manifest-discovery-locations.md) | Manifest, discovery and data locations | done | M1 |
 | [T-0030](T-0030-atomic-io-lock-state-dirs.md) | Atomic file writes, locks and the replica ID | done | M1 |
 | [T-0031](T-0031-global-config-and-trust.md) | Global config and the trust store | done | M1 |

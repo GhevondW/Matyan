@@ -57,7 +57,8 @@ def dumpb(value):
 
 
 def _write(v, out, depth):
-    if depth > MAX_DEPTH:
+    # Only arrays and objects count toward the nesting limit (format.md 4.1).
+    if isinstance(v, (list, tuple, dict)) and depth > MAX_DEPTH:
         raise CanonicalError("depth", "nesting deeper than %d" % MAX_DEPTH)
     if v is None:
         out.append("null")
