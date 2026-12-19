@@ -33,6 +33,7 @@
 //! | Views | [`Engine::views_dir`], [`Engine::regenerate_all_views`], [`Engine::take_view_reports`] |
 //! | Notices | [`SessionState`], [`Engine::collect_notices`], [`Engine::take_warnings`] |
 //! | Editor | [`Engine::edit_buffer`], [`Engine::apply_edit_buffer`] (`matyan update -e`) |
+//! | Sync | [`Engine::sync`] ([`SyncOptions`] → [`SyncReport`], also on `E_SYNC` / `E_REMOTE_INVALID` errors as [`Error::sync`]), [`Engine::status`] ([`StatusReport`]), [`Engine::sync_state`] ([`SyncState`], cheap, for the `sync_stale` and `sync_refused` notices); `sync_before_claim` runs inside [`Engine::claim`] and [`Engine::next_claim`] ([`ClaimSync`]) |
 //! | Repair | [`Engine::doctor`] |
 //! | Machine | [`machine::trust_entries`], [`machine::manifest_for_project`], [`Engine::trust_info`], [`machine::machine_config_get`] / `_set` / `_list` |
 //! | Text | [`compact`]: the line formats of mcp.md section 4 (T-, META-, C-, Q-lines, G-blocks, tool bodies, notice lines), shared by the MCP server and the CLI's `--compact` |
@@ -64,6 +65,10 @@ pub mod ops;
 pub mod read;
 pub mod refresh;
 pub mod settings;
+pub mod sync;
+mod sync_claim;
+mod sync_doctor;
+pub mod sync_status;
 pub mod viewedit;
 pub mod views;
 mod write;
@@ -92,6 +97,12 @@ pub use read::{
 };
 pub use refresh::RefreshReport;
 pub use settings::{Category, ProjectSettings};
+pub use sync::{
+    ClaimLost, CrashPoint, FetchError, LastFetch, RefusedFetch, RejectedPath, SyncOptions,
+    SyncReport, SyncStatus, SyncWarning,
+};
+pub use sync_claim::ClaimSync;
+pub use sync_status::{StatusReport, SyncState};
 pub use viewedit::{EditBuffer, ViewReport, ViewReportKind};
 pub use views::ViewsReport;
 

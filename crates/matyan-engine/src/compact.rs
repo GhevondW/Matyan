@@ -490,8 +490,16 @@ pub fn comment(id: &str, kind: &str) -> String {
     format!("noted {id} ({kind})")
 }
 
-/// The first line of `claim`.
+/// `claim`: the claim line, then the sync line of mcp.md 3.5 if it applies.
 pub fn claim(v: &View, r: &ClaimResult) -> String {
+    match &r.sync {
+        Some(s) => format!("{}\n{}", claim_line(v, r), s.line()),
+        None => claim_line(v, r),
+    }
+}
+
+/// The first line of `claim`.
+fn claim_line(v: &View, r: &ClaimResult) -> String {
     let lease = format_dur(u64::from(r.lease_s) * 1000);
     let local = if r.local_until_sync {
         ", local until sync"
@@ -585,7 +593,10 @@ pub fn next_claim(v: &View, r: &NextClaimResult) -> String {
     }
     match (&r.claim, &r.ticket) {
         (Some(c), Some(t)) => {
-            lines.push(format!("{}; {} more ready", claim(v, c), r.ready));
+            lines.push(format!("{}; {} more ready", claim_line(v, c), r.ready));
+            if let Some(s) = &c.sync {
+                lines.push(s.line());
+            }
             lines.push(g_block(v, t));
         }
         _ => lines.push(r.why_none.clone().unwrap_or_else(|| "ready 0".into())),

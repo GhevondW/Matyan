@@ -61,6 +61,9 @@ pub struct OpenOptions {
     pub random: Option<RandomSource>,
     /// Run git interactively (a human CLI on a terminal).
     pub git_interactive: bool,
+    /// Extra environment variables for every git command (tests isolate git from the user's
+    /// configuration with `HOME` and `GIT_CONFIG_GLOBAL`).
+    pub git_env: Vec<(std::ffi::OsString, std::ffi::OsString)>,
 }
 
 impl OpenOptions {
@@ -85,6 +88,7 @@ impl OpenOptions {
             command: None,
             random: None,
             git_interactive: false,
+            git_env: Vec::new(),
         }
     }
 
@@ -200,25 +204,26 @@ impl Engine {
     fn open_manifest(manifest: ManifestFile, mut opts: OpenOptions) -> Result<Engine> {
         let home = opts.env.matyan_home()?;
         let settings = Settings::load(&home, &opts.env)?;
-        let backend = match &manifest.manifest.data {
-            DataLocation::Dir { .. } => None,
-            DataLocation::Branch { name } => {
-                Some(GitBackend::discover(&opts.git_exe, manifest.dir(), name)?)
-            }
-            DataLocation::Repo { .. } => {
-                return Err(Error::new(
-                    ErrorCode::Arg,
-                    format!(
-                        "{} keeps its data in a separate data repo (`{}`); repo mode is not \
-                         implemented yet (milestone M3)",
-                        manifest.path.display(),
-                        manifest.manifest.data
-                    ),
-                ));
-            }
+        let mut backend = match &manifest.manifest.data {
+            DataLocation::Dir { .. } | DataLocation::Repo { .. } => None,
+            DataLocation::Branch { name } => Some(GitBackend::discover(
+                &opts.git_exe,
+                &opts.git_env,
+                manifest.dir(),
+                name,
+            )?),
         };
-        let git_dir = backend.as_ref().map(|b| b.common_dir.clone());
+        let git_dir = backend.as_ref().map(|b| b.git_dir.clone());
         let locs = Locations::resolve(&manifest, &home, git_dir.as_deref())?;
+        if let DataLocation::Repo { url, path } = &manifest.manifest.data {
+            backend = Some(GitBackend::data_repo(
+                &opts.git_exe,
+                &opts.git_env,
+                &locs,
+                url,
+                path,
+            )?);
+        }
         locs.prepare_local()?;
         let index = open_index(&locs)?;
         let trusted = trust::is_trusted(&home, &locs)?;
@@ -257,7 +262,13 @@ impl Engine {
         };
         engine.replica = crate::write::read_replica_id(&engine.locs);
         if let Some(mut b) = backend {
-            b.open_repo(&engine.locs, &engine.settings, engine.git_interactive)?;
+            let lock = engine.lock_options();
+            b.open_repo(
+                &engine.locs,
+                &engine.settings,
+                engine.git_interactive,
+                &lock,
+            )?;
             engine.git = Some(b);
         }
         match engine.ensure_index() {
@@ -291,7 +302,7 @@ impl Engine {
     /// `E_EXISTS` when the manifest directory already has a manifest.
     pub fn init(init: InitOptions, mut opts: OpenOptions) -> Result<(Engine, InitReport)> {
         let cwd = fsutil::canonicalize(&opts.cwd)?;
-        let git = crate::gitmode::try_git(&opts.git_exe);
+        let git = crate::gitmode::try_git(&opts.git_exe, &opts.git_env);
         let toplevel = match &git {
             Some(g) => g.show_toplevel(&cwd).ok().flatten(),
             None => None,
@@ -386,19 +397,33 @@ impl Engine {
                 manifest.write(&manifest_path)?;
                 trust::trust(&home, &locs, TrustHow::Init)?;
             }
-            DataLocation::Branch { name } => {
-                let mut backend = GitBackend::discover(&opts.git_exe, &dir, name)?;
-                let locs = Locations::resolve(&mf, &home, Some(&backend.common_dir))?;
+            DataLocation::Branch { .. } | DataLocation::Repo { .. } => {
+                let (mut backend, locs) = match &data {
+                    DataLocation::Branch { name } => {
+                        let backend =
+                            GitBackend::discover(&opts.git_exe, &opts.git_env, &dir, name)?;
+                        let locs = Locations::resolve(&mf, &home, Some(&backend.git_dir))?;
+                        (backend, locs)
+                    }
+                    DataLocation::Repo { url, path } => {
+                        let locs = Locations::resolve(&mf, &home, None)?;
+                        let backend =
+                            GitBackend::data_repo(&opts.git_exe, &opts.git_env, &locs, url, path)?;
+                        (backend, locs)
+                    }
+                    DataLocation::Dir { .. } => unreachable!("handled above"),
+                };
                 locs.prepare_local()?;
-                backend.open_repo(&locs, &settings, opts.git_interactive)?;
+                let lock_options = LockOptions {
+                    timeout: settings.lock_timeout,
+                    project: Some(project.clone()),
+                    command: opts.command.clone(),
+                    actor: Some(actor::human_actor(&settings).id()),
+                };
+                backend.open_repo(&locs, &settings, opts.git_interactive, &lock_options)?;
                 let lock = Lock::acquire_with_progress(
                     &locs.write_lock_path(),
-                    &LockOptions {
-                        timeout: settings.lock_timeout,
-                        project: Some(project.clone()),
-                        command: opts.command.clone(),
-                        actor: Some(actor::human_actor(&settings).id()),
-                    },
+                    &lock_options,
                     &mut |w| {
                         if let Some(cb) = opts.lock_wait.as_mut() {
                             cb(w)
@@ -413,12 +438,6 @@ impl Engine {
                 report.data_note = outcome.note;
                 manifest.write(&manifest_path)?;
                 trust::trust(&home, &locs, TrustHow::Init)?;
-            }
-            DataLocation::Repo { .. } => {
-                return Err(Error::arg(
-                    "repo mode (`repo:<url>#<path>`) is not implemented yet (milestone M3); \
-                     use `branch:<name>` or `dir:<path>`",
-                ));
             }
         }
         opts.manifest = Some(manifest_path);
@@ -574,6 +593,17 @@ impl Engine {
     }
 
     // ----- locks -------------------------------------------------------------------------
+
+    /// The options of this engine's locks: the write-lock timeout, the project, the command and
+    /// the actor for the owner record.
+    pub(crate) fn lock_options(&self) -> LockOptions {
+        LockOptions {
+            timeout: self.settings.lock_timeout,
+            project: Some(self.locs.project.clone()),
+            command: self.command.clone(),
+            actor: Some(self.actor.id()),
+        }
+    }
 
     /// Runs `f` holding `write.lock`, taking it if this engine doesn't hold it yet (the engine
     /// never takes a lock it already holds; runtime.md section 1).

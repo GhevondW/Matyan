@@ -290,8 +290,8 @@ pub fn run(ctx: &mut Ctx, cmd: &Command) -> Result<Output> {
         Command::Config(a) => config(ctx, a),
         Command::Views(a) => views(ctx, a),
         Command::Doctor(a) => doctor(ctx, a),
-        Command::Sync(_) => Err(not_implemented("sync", "M3")),
-        Command::Status(_) => Err(not_implemented("status", "M3")),
+        Command::Sync(a) => crate::cmds_sync::sync(ctx, a),
+        Command::Status(a) => crate::cmds_sync::status(ctx, a),
         Command::Ui(_) => Err(not_implemented("ui", "M6")),
         Command::Mcp(_) => Err(not_implemented("mcp", "M2")),
         Command::Import(_) => Err(not_implemented("import", "M5")),
@@ -326,7 +326,12 @@ fn init(ctx: &mut Ctx, a: &InitArgs) -> Result<Output> {
         r.data, r.data_note
     ));
     h.push_str("  trusted   yes (created on this machine)\n");
-    if branch {
+    if branch && r.data.starts_with("repo:") {
+        h.push_str(
+            "Commit the manifest in your code repo so other clones find the project, then \
+             publish the data:\n  matyan sync\n",
+        );
+    } else if branch {
         h.push_str(
             "Commit the manifest so other clones find the project, then publish the data \
              branch:\n  git add .matyan.toml && git commit -m \"Connect to Matyan\"\n  matyan sync\n",
