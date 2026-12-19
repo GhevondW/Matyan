@@ -24,7 +24,7 @@ Pros: catches a malicious change arriving from a trusted remote. Cons: frequent 
 B:
 - `matyan init` trusts the project it creates.
 - Any other project is untrusted until the human runs `matyan trust`. The CLI offers this interactively when it opens an untrusted project.
-- `~/.matyan/trusted.toml` records, per trusted project, the manifest's absolute path, its `project` and its `data` value. If any of them changes, the project is untrusted again.
+- Trust is keyed by the data location, so every worktree of a repo shares one decision: `branch:<G>#<b>`, `repo:<url>#<p>` or `dir:<canonical data dir>`. `~/.matyan/trusted.toml` records the location, the `project`, the manifest path where trust was given, and when (runtime.md section 13). A location that isn't listed is untrusted.
 - Until it is trusted, the MCP server does not serve `config.context` and refuses writes. Each tool response tells the agent to ask the human to run `matyan trust`.
 - No client syncs an untrusted project, so nothing contacts a URL taken from an untrusted manifest.
 - Even in a trusted project, nothing read from the repo (the manifest, `config` ops, views) may set commands, hooks or credentials. Those come only from the user's environment and `~/.matyan/`. Beads states the same rule for its repo-supplied settings ([prior-art.md](../architecture/prior-art.md), "Copy" item 13).
@@ -34,5 +34,5 @@ Decided by Claude under the human's fast-track delegation (2026-12-20); implemen
 ## Consequences
 - Easier: one explicit step before agents act on someone else's project.
 - Trust does not make content safe. Ticket titles, descriptions and notes written on other machines stay untrusted text, and MCP responses present them as data.
-- Moving a repo asks again, because the manifest path changed.
+- A fresh clone, a copied or moved repo, and a new data repo all start untrusted, because their location is new.
 - Follow-up: the exact refusal message in the MCP spec; a test that an untrusted project never reaches the network.

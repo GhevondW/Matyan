@@ -1,6 +1,6 @@
 ---
 id: ADR-0011
-title: Local state layout, with hidden data and shared state per repo
+title: Local state layout; branch-mode data is written through git plumbing, never checked out
 status: proposed
 date: 2026-12-20
 tasks: [T-0009]
@@ -8,36 +8,37 @@ supersedes: []
 superseded_by:
 ---
 ## Context
-Each replica needs local state that is never committed: the index, the write lock, the replica ID, the last fetch time, and, in branch mode, the files of the data branch on disk. The brief wants the data branch out of sight, so ticket commits never show up in code history, PRs, `git status` or IDE indexing. Open question 9: agents in separate git worktrees of one code repo must find the same project and coordinate.
-
-Beads ran almost this layout (a data branch in a hidden worktree under `.git/`) and hit three kinds of bugs: a branch stuck as "already checked out", one data worktree per worktree in bare repos, and config leaking into the user's worktree. It later dropped the layout ([prior-art.md](../architecture/prior-art.md), finding F4 and "Avoid" item 6).
+Each replica needs local state that is never committed: the index, the locks, the replica ID, the last fetch time, and the files of the data branch on disk. The brief wants the data branch out of sight, so ticket commits never show up in code history, PRs, `git status` or IDE indexing. Open question 9: agents in separate git worktrees of one code repo must find the same project and coordinate. Beads ran almost the design below as option A, a data branch in a hidden worktree under `.git/`, hit many bugs with it, and later dropped it ([prior-art.md](../architecture/prior-art.md), finding F4).
 
 ## Options
 ### Where the state lives
-- **A. Inside each code worktree (`.matyan/state/`).** Cons: each worktree gets its own index, lock and replica. Agents in sibling worktrees would not share a lock; their writes would be concurrent, and they would conflict with each other.
-- **B. In the repo's common git directory.** Every worktree of a repo has the same `git rev-parse --git-common-dir`. Pros: one data directory, one index, one lock and one replica for the whole repo; hidden inside `.git`. Cons: tied to git; deleting `.git` deletes the state, which is correct.
-- **C. All under `~/.matyan/`, keyed by repo path.** Pros: one place to look. Cons: moving or deleting a repo leaves orphaned state; two paths to one repo (symlinks) give two replicas.
+- **A. Inside each code worktree (`.matyan/state/`).** Cons: each worktree gets its own index, lock and replica, so agents in sibling worktrees would conflict with each other.
+- **B. In the repo's common git directory `<G>`** (`git rev-parse --path-format=absolute --git-common-dir`, the same in every worktree). Pros: one data dir, one index, one lock and one replica for the whole repo; hidden inside `.git`.
+- **C. All under `~/.matyan/`, keyed by repo path.** Cons: moving or deleting a repo orphans the state; two paths to one repo give two replicas.
 
 ### How the data branch reaches the disk (branch mode)
-- **A. A registered `git worktree` of the orphan branch.** Pros: plain git commands work in it. Cons: it shows in `git worktree list`; the branch counts as checked out; Beads' bugs above.
-- **B. Plumbing with a private index.** Git runs with `GIT_DIR=<git-common-dir>`, `GIT_WORK_TREE=<git-common-dir>/matyan/data` and a private `GIT_INDEX_FILE`, and the branch ref moves with `commit-tree` and `update-ref`. Pros: nothing is registered and no branch is ever checked out. Cons: more git plumbing to get right; not yet tested in a spike.
+- **A. A registered `git worktree` of the data branch.** In the lab ([runtime.md](../spec/runtime.md) sections 9.1 and 18) it failed six ways: a `cp -R` of the repo left the copy's data worktree pointing at the original repo, so the copy would commit into the original; the user's hooks ran on Matyan's operations; `core.autocrlf=true` rewrote change files with CRLF, which makes them invalid; a global excludes file hid change files from `git add`; a deleted worktree directory made `git worktree add` fail until a prune; and the branch could no longer be checked out anywhere else.
+- **B. A registered worktree with `--relative-paths` (git 2.48).** Fixes the copy problem only. Rejected: it sets `core.repositoryformatversion=1` and `extensions.relativeWorktrees` in the user's repo, which older git, libgit2 and JGit tools refuse.
+- **C. Plumbing with a private index.** The data dir is a plain directory that Matyan writes itself. Commits and merges use `GIT_INDEX_FILE=<lock dir>/data.index`, `commit-tree`, and a compare-and-set `update-ref`. Pros: no worktree, no `.git` pointer file, no checkout, so none of A's failures can happen; files are written atomically with exact bytes. Cons: about 150 lines of plumbing in `matyan-git`; users browse the data with `git log` and `git show` instead of `cd`.
 
 ## Decision
-B for where the state lives. **The data directory is `<git-common-dir>/matyan/data/`, never inside the user's checkout.** The exact mechanism for branch mode (a registered worktree or plumbing with a private index) follows `docs/spec/runtime.md`, which is evaluating finding F4.
+B for where the state lives, and C for branch mode. **Matyan never checks out the data branch and never touches the user's `HEAD`, index or worktrees.** Every git command runs with hooks disabled and line-ending conversion off (runtime.md section 9.2). Minimum git version: 2.31, for `--path-format=absolute`. v1 supports one data branch per repository.
 
-Layout:
-- **Global:** `~/.matyan/` (or `MATYAN_HOME`) holds `config.toml` (machine name, human name) and `trusted.toml`.
-- **Branch mode:** data at `<git-common-dir>/matyan/data/`; state at `<git-common-dir>/matyan/state/`. The orphan branch is created with plumbing (an empty tree, `git commit-tree`, `git update-ref`), so the user's checkout is never touched. On a fresh clone, the local branch starts from `origin/<branch>` if that exists, and empty otherwise.
-- **Repo mode:** the clone is `~/.matyan/repos/<12 hex of SHA-256(url)>/clone/`; the state is `~/.matyan/repos/<same>/state/<project>/`.
-- **Dir mode:** the state is `<manifest dir>/.matyan/state/`.
-- **State directory:** `index.sqlite` with its WAL, `write.lock`, `replica.json` (the ID and the absolute path of the state directory), `last_fetch`.
-- **Views:** `<manifest dir>/.matyan/views/`, one set per worktree. `.matyan/.gitignore` contains `*` ([ADR-0012](0012-generated-views.md)).
+Layout (runtime.md section 2). The *lock dir* holds the locks of one data dir; the *state dir* holds one project's index and replica ID.
+
+| Mode | Git dir | Data dir | Lock dir | State dir |
+|---|---|---|---|---|
+| `branch:<b>` | `<G>` | `<G>/matyan/data/` | `<G>/matyan/state/` | `<G>/matyan/state/` |
+| `repo:<url>#<p>` | `$MATYAN_HOME/repos/<h>/git/` (bare clone) | `$MATYAN_HOME/repos/<h>/data/` | `$MATYAN_HOME/repos/<h>/` | `$MATYAN_HOME/repos/<h>/state/<project>/` |
+| `dir:<p>` | none | `<manifest dir>/<p>/` | `<manifest dir>/.matyan/state/` | `<manifest dir>/.matyan/state/` |
+
+- The lock dir holds `write.lock`, `sync.lock`, their `.owner` records, `data.index`, `materialized` and `last_fetch`. The state dir holds `index.sqlite` and `replica.json`.
+- Global: `$MATYAN_HOME` (default `~/.matyan`) holds `config.toml`, `trusted.toml`, `repos/` and `logs/`. Views: `<manifest dir>/.matyan/views/`, one set per worktree ([ADR-0012](0012-generated-views.md)).
 
 Decided by Claude under the human's fast-track delegation (2026-12-20); implementation proceeds on this basis; the human may veto.
 
 ## Consequences
-- Easier: open question 9 needs no discovery protocol; any worktree resolves the same state.
-- The data branch is still a normal branch: `git branch` lists it and `git push --all` pushes it. That is visible but harmless.
-- In repo mode, several projects share one clone but have separate state, locks and replicas. Git commands on the shared clone need a lock of their own; this is listed as unresolved.
-- One data repo reached through two URL spellings (SSH and HTTPS) gets two clones and two replicas. That is correct but wasteful.
-- Follow-up: tests in a bare repo with several worktrees, and in a repo with `core.sparseCheckout` set; `matyan init` and first-open code paths for each mode.
+- Easier: open question 9 needs no discovery protocol. Copies, bare repos, hooks and `core.autocrlf` can't break the data. The data branch stays free to be checked out, though sync refuses to run while it is.
+- Harder: Matyan owns the plumbing (P-commit, P-reconcile, P-merge in runtime.md section 9.4) and must accept both SHA-1 and SHA-256 repos.
+- In repo mode, one lock dir and one data dir serve every project of a data repo on this machine, so one sync covers all of them.
+- Follow-up: keep the lab cases of runtime.md section 18 as integration tests.

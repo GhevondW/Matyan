@@ -28,7 +28,7 @@ A and C, as specified in format.md section 12:
 - `.matyan/views/.generated.json` records, per ticket, the hash of the file as generated and the description `head` at that time.
 - Before each command, the client compares every view with its hash. Each changed view becomes one change: `set` for changed scalars, `add`/`remove` for set differences, `desc` with `base` set to the recorded head.
 
-Proposed refinements, pending a change to format.md section 12:
+Refinements, now also in format.md section 12:
 - `.generated.json` also records the generated value of every editable field. A hand edit is the difference between the file and those values. With only a hash, the file could be diffed only against the current state, and that would revert newer changes.
 - If a scalar field the human changed has also changed in the state since the view was generated, the client writes nothing for that field and reports it. The description is safe because `desc` carries a `base`, and set differences add or remove single elements. A scalar has no base, and a write on the same replica always counts as informed, so it would silently undo the newer value.
 - A deleted view is regenerated; deleting a view never deletes a ticket. A view that does not parse is reported and left alone until it is fixed.
@@ -37,5 +37,5 @@ Decided by Claude under the human's fast-track delegation (2026-12-20); implemen
 
 ## Consequences
 - Easier: agents and editors get plain files; hand edits need no special tool.
-- Harder: every command hashes every view of its worktree, which grows with the number of tickets. Views in a worktree where no command runs go stale until one does.
+- Harder: every command checks every view of its worktree. A stat of size and mtime comes first, and only changed files are hashed (runtime.md section 15). Views in a worktree where no command runs go stale until one does.
 - Follow-up: the frontmatter grammar (quoting, lists) and round-trip tests; a test for the stale-view rule.

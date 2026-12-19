@@ -21,19 +21,19 @@ Pros: the user can still read tickets. Cons: the state shown is a fold over a su
 Cons: new changes would carry a `seen` vector and decisions based on partial data. Unsafe.
 
 ## Decision
-A, at four checkpoints (format.md section 10):
+A, at four checkpoints (format.md section 10; procedures in [runtime.md](../spec/runtime.md) sections 6, 9.4 and 10):
 1. **Before writing** a change, the engine validates the bytes and the path it is about to write.
 2. **Before commit and push**, sync validates every pending file and commits exactly those.
-3. **Before merging incoming data**, sync inspects `git diff --name-status HEAD...FETCH_HEAD`. It merges only if every entry is the addition of a valid change file at `<project-dir>/ops/<YYYY-MM>/<name>.json`, for any project directory in the data repo. Anything else (a modification, deletion or rename anywhere, or any other added file) means no merge. Local data is untouched, and every bad path is reported with its reason. If there is no merge base (the remote history was replaced), there is no merge either. An incoming change with a `v` this client does not support also stops the merge, with the message "upgrade Matyan to sync"; the local project stays open ([ADR-0014](0014-format-versioning.md)).
-4. **At open**, every file under `ops/` must be valid and have a supported `v`, or the project is not opened, for reading or for writing. Dotfiles, the temporary files of an interrupted write, are not changes and are ignored.
+3. **Before merging incoming data**, the gate (P-gate) diffs the incoming commit against every merge base from `git merge-base --all`, and reads every added blob from git before anything reaches the data dir. The merge is allowed only if every changed path is the addition of a valid change file at `<project-dir>/ops/<YYYY-MM>/<name>.json`, for any project directory in the data repo, or the addition of the root `.gitattributes` with exactly `* -text`. A modification, rename or deletion of any path, or the addition of any other file, rejects the whole merge, and every bad path is reported with its reason. **Unrelated histories are allowed** under the same rule, with the empty tree as the base: two replicas that each started the project before their first sync must still merge. An incoming change with an unsupported `v` also rejects the merge, with "upgrade Matyan"; the local project stays open ([ADR-0014](0014-format-versioning.md)).
+4. **At open and on every refresh**, every file under `ops/` must be valid and have a supported `v`, or the project is blocked for reading and for writing. Dotfiles, the temporary files of an interrupted write, are not changes and are ignored.
 
-`matyan doctor` lists each bad file and why, and prints how to recover. A modified committed file can be restored from git. A bad remote must be fixed on the remote, for example by reverting the bad commit.
+`matyan doctor` lists each bad file and why. `doctor --fix` restores committed files from git and pending files from the bytes kept in the index. A bad remote must be fixed on the remote with a normal commit; the gate judges the net diff, so a bad file that is later deleted there never arrives.
 
 Decided by Claude under the human's fast-track delegation (2026-12-20); implementation proceeds on this basis; the human may veto.
 
 ## Consequences
 - Easier: one rule and no partial states. A bad remote never touches local data. Local work continues, and sync reports the gate failure until the remote is fixed.
-- Harder: one bad file blocks the project on that machine. A careless hand edit inside the data worktree is enough.
-- Checkpoint 3 is stricter than format.md section 10, which only forbids modifying, renaming or deleting files under `ops/`. Here, paths outside `ops/` are refused too: a README edited in a data repo, or a reserved `snapshots/` directory written by a later version (format.md section 3). The two texts must be aligned; this is listed as unresolved.
-- Cost: checkpoint 4 hashes every change file, so it grows with history. Incremental validation (the index remembers which files it validated; `git status` reports modified committed files) is follow-up work for `docs/spec/runtime.md`.
-- Follow-up: sync tests with a remote that adds an invalid file, modifies a file, deletes a file, and is rewritten.
+- Harder: one bad file blocks the project on that machine. A careless hand edit inside the data dir is enough. Non-op files in a data repo, such as a README, can't be edited on the remote without stopping every sync.
+- Reserved names such as `snapshots/` are refused by version 1, so a later version that adds them must also raise `v` (format.md section 3).
+- Cost: checking stays cheap. A refresh validates only new files, sync's stat sweep compares size and mtime of committed files, and `doctor` and index rebuilds verify every byte (runtime.md sections 6 and 10).
+- Follow-up: sync tests with a remote that adds an invalid file, modifies a file, deletes a file, adds a non-op file, has several merge bases, and has an unrelated history.

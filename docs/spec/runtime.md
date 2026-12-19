@@ -24,7 +24,7 @@ If a daemon is added later, it sits behind the same engine API and keeps the loc
 5. If the index's `seq` moved, regenerate the views of this worktree (section 15).
 6. Return the result, with notices (section 14, mcp.md section 4.5).
 
-**Actors** (D21). The MCP server writes as kind `agent`. Its name is the MCP `clientInfo.name`: characters `/`, `#` and control characters become `-`, it is cut to 64 characters, and it is `agent` when absent. The session is `MATYAN_SESSION`, or else 8 random characters from `0123456789abcdefghjkmnpqrstvwxyz` chosen at process start. The model is `MATYAN_MODEL`, if set. The CLI and the TUI write as kind `human`, named by `MATYAN_HUMAN`, then `human` in `config.toml`, then the OS user name, with no session. The machine is `MATYAN_MACHINE`, then `machine` in `config.toml`. If neither is set, it is the host name up to the first `.`, lowercased, with characters outside `[a-z0-9-]` replaced by `-`. That value is written into `config.toml` on first use, so it stays stable when the OS renames the host.
+**Actors** (D21). The MCP server writes as kind `agent`. Its name is the MCP `clientInfo.name`: characters `/`, `#` and control characters become `-`, it is cut to 64 characters, and it is `agent` when absent. The session is `MATYAN_SESSION`, or else 6 random characters from `0123456789abcdefghjkmnpqrstvwxyz` chosen at process start. The model is `MATYAN_MODEL`, if set. The TUI writes as kind `human`, named by `MATYAN_HUMAN`, then `human` in `config.toml`, then the OS user name, with no session. The CLI picks its kind as in cli.md section 2: `--as`, then `MATYAN_ACTOR_KIND`, then agent detection (`CLAUDECODE=1` means an agent), else human. The machine is `MATYAN_MACHINE`, then `machine` in `config.toml`. If neither is set, it is the host name up to the first `.`, lowercased, with characters outside `[a-z0-9-]` replaced by `-`. That value is written into `config.toml` on first use, so it stays stable when the OS renames the host.
 
 ## 2. Local state
 
@@ -95,7 +95,7 @@ A write is one change (1 to 1000 ops) from one request.
 3. Refresh (section 6) under the lock. If the project is blocked by invalid data, fail with `E_INVALID_DATA`.
 4. **Checks against the current state, and guards.** This is where compare-and-set guards are evaluated: `if_rev` and `if_status` (mcp.md section 3.9), plus the engine's own preconditions (claimed right now by someone else, a new ticket ID already in use, the description `base` taken from the current `head`). It runs after the refresh and before the HLC is generated, so no other process on this machine can write in between. On a mismatch, release the lock and return `E_STALE` with the current values; nothing is written. Guards cannot stop writes on other machines; those become conflicts (format.md section 8.7).
 5. Generate the HLC (format.md section 5). `last` is the maximum over the `replicas` table; the clock is read once. If `last.counter` is 2^32 − 1, use `(last.wall + 1, 0)`. Warn if `last.wall` is more than 10 minutes ahead of the clock.
-6. Build `seen` from the `replicas` table: every replica except this one, with its maximum HLC.
+6. Build `seen`: for every other replica that has, in the index, a change with an op on a ticket this change touches, its maximum HLC from the `replicas` table (the bounded vector of format.md section 6).
 7. Build the change object, its canonical bytes, its change ID and its path `ops/<YYYY-MM>/<name>`. Check the result with the same validator readers use.
 8. **Atomic write:**
    1. Create `ops/<YYYY-MM>/` if it is missing, then fsync `ops/` (Unix).
@@ -288,7 +288,7 @@ An **op path** is any path in the data branch with a directory segment equal to 
 2. For each base: `git diff --raw -z --no-renames --no-abbrev <base> <R>`. One diff per base is used because the three-dot form `H...R` fails with "no merge base" for unrelated histories, and with several bases it silently uses one of them (lab-verified).
 3. On op paths only status `A` with mode `100644` or `100755` is allowed. Anything else rejects the whole merge, with the path and the reason (`modified`, `deleted`, `type changed`, `symlink`, `submodule`).
 4. Read every added blob (`cat-file --batch`) and validate it with its path (format.md section 4.3). An unsupported `v` rejects the merge with "remote has format version <v>; upgrade Matyan".
-5. Non-op paths may change freely. They are listed as ignored in the report (at most 20).
+5. Any change to a non-op path rejects the merge, except the addition of the root `.gitattributes` with exactly `* -text` and a line feed (format.md section 10).
 6. A valid addition at a path that `H` already has is identical by construction (the name contains the content hash), so it is harmless.
 
 **P-merge:**
@@ -297,7 +297,7 @@ An **op path** is any path in the data branch with a directory segment equal to 
 3. If `git merge-base --is-ancestor H R`, then `new` = `R` (fast-forward). Otherwise build the union:
    1. `GIT_INDEX_FILE=X git read-tree H`.
    2. `update-index -z --add --index-info` with every gated addition.
-   3. Non-op changes from the first base to `R` are applied the same way, theirs winning; a deletion is the record `0 <zero id> TAB <path>`.
+   3. The root `.gitattributes`, if it was added, goes in like a gated addition. No other non-op change reaches this step.
    4. `git write-tree`, then `new` = `git commit-tree <tree> -p H -p R -m "matyan: merge <remote>/<b>"`.
 
    The lab checked that this union equals `git merge-tree --write-tree H R` (git 2.38 or later, which is therefore not required).
@@ -341,7 +341,7 @@ Changes written while the sync runs remain pending for the next sync. `sync` wit
 | `new_conflicts` | Conflict IDs first found during this sync. |
 | `claims_lost` | Local actors whose claims were overturned (section 14). |
 | `rejected` | `[{path, reason}]` from the gate. |
-| `warnings` | `remote_rewritten`, `clock_skew`, `ignored_paths`, `duplicate_replica`, `pending_during_sync <n>` |
+| `warnings` | `remote_rewritten`, `clock_skew`, `duplicate_replica`, `pending_during_sync <n>` |
 | `attempts`, `remote`, `branch`, `last_fetch`, `git_stderr` | `git_stderr` is the last 5 lines on failure. |
 
 ## 11. Status

@@ -35,7 +35,7 @@ Toolchain:
   - `getrandom`: OS randomness for ticket and replica IDs.
   - `thiserror` (library errors) and `anyhow` (error context in the binary).
   - `proptest` and `tempfile` (tests only): convergence property tests, and throwaway repos and state directories.
-- No git library. The `git` CLI does everything, local operations included ([ADR-0020](0020-sync-procedure.md)). `git2` (libgit2, C) and `gix` were rejected: a second code path, and a library does not pick up the user's credential helpers and SSH setup the way `git` does.
+- No git library. The `git` CLI does everything, local operations included ([ADR-0020](0020-sync-procedure.md)); users need git 2.31 or later. `git2` (libgit2, C) and `gix` were rejected: a second code path, and a library does not pick up the user's credential helpers and SSH setup the way `git` does.
 - Any further dependency is explained when it is added (brief, section 7).
 
 Build and release:

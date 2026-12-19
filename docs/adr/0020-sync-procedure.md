@@ -1,6 +1,6 @@
 ---
 id: ADR-0020
-title: Explicit sync through the git CLI, with the lock held only for local steps
+title: Explicit sync through the git CLI, with plumbing merges and short locks
 status: proposed
 date: 2026-12-20
 tasks: [T-0011]
@@ -8,7 +8,7 @@ supersedes: []
 superseded_by:
 ---
 ## Context
-The brief (section 4, Sync): explicit sync by default, as `matyan sync`, an MCP tool and a UI button. Its steps: commit the pending ops as one commit, fetch, merge (always clean), push, refold; if the push is rejected, fetch and retry. Network operations shell out to `git`, so the user's SSH keys and credential helpers just work. Status is always visible: local ops not yet pushed, remote changes available, last fetch time. Requirement R2 adds the validity gate ([ADR-0009](0009-validity-gate.md)). Without a daemon, other processes keep writing while a sync runs ([ADR-0003](0003-no-daemon-in-v1.md)).
+The brief (section 4, Sync): explicit sync by default, as `matyan sync`, an MCP tool and a UI button. Its steps: commit the pending ops as one commit, fetch, merge (always clean), push, refold; if the push is rejected, fetch and retry. Network operations shell out to `git`, so the user's keys and credential helpers just work. Status is always visible. Requirement R2 adds the validity gate ([ADR-0009](0009-validity-gate.md)). Without a daemon, other processes keep writing while a sync runs ([ADR-0003](0003-no-daemon-in-v1.md)), and the data branch is never checked out ([ADR-0011](0011-local-state-layout.md)).
 
 ## Options
 ### Network access
@@ -16,30 +16,30 @@ The brief (section 4, Sync): explicit sync by default, as `matyan sync`, an MCP 
 - **B. A git library (`git2`, `gix`).** Cons: authentication behaves differently from the user's `git`; a second path to debug.
 
 ### Integrating remote changes
-- **A. Merge `FETCH_HEAD`, fast-forward when possible.** Pros: one command; never rewrites a commit; the gate inspects one diff. Cons: merge commits in the data history.
-- **B. Rebase local commits onto the remote.** Pros: linear history. Cons: rewrites commits; more steps to recover after a crash; no gain, since add-only merges are always clean.
+- **A. `git merge` or `git pull`.** Cons: needs a checked-out worktree, which ADR-0011 rules out; runs the user's hooks; can leave `MERGE_HEAD` behind.
+- **B. Rebase local commits onto the remote.** Cons: rewrites commits; needs a worktree too; no gain, since add-only merges are always clean.
+- **C. A union merge built with plumbing.** The tree is ours plus every gated addition; the commit has two parents. Pros: no worktree, no hooks; a compare-and-set `update-ref` keeps it safe against concurrent writers. The lab showed it equals `git merge-tree --write-tree` (runtime.md section 9.4).
 
 ### Locking
 - **A. Hold the write lock for the whole sync.** Cons: a slow network stalls every local writer.
-- **B. Hold it only for the local steps (commit; gate, merge and ingest).** Pros: agents keep writing during fetch and push.
+- **B. `sync.lock` for the whole sync, `write.lock` only for the local steps.** Pros: one sync at a time per data dir; agents keep writing during fetch and push.
 
 ## Decision
-The `git` CLI, merge, and the lock held only for the local steps. The procedure, specified step by step in [runtime.md](../spec/runtime.md):
-1. Take the write lock. Validate the pending (uncommitted) change files, `git add` exactly those, and commit "matyan: N changes". Release the lock.
-2. `git fetch <remote> <branch>`.
-3. Take the lock. Check the incoming diff with the gate. If it passes, merge `FETCH_HEAD`, ingest the new files and refold the affected tickets. Release the lock.
-4. `git push <remote> HEAD:<branch>`. If it is rejected as non-fast-forward, go back to step 2, at most 5 times.
-5. Report how many changes were pushed and received, and any new conflicts.
+A, C and B. The procedure is specified step by step in [runtime.md](../spec/runtime.md) section 10:
+- **S0.** Take `sync.lock`; check git (2.31 or later); resolve the remote and branch. Refuse if the data branch is checked out in some worktree.
+- **S1–S2.** Ingest view edits. Under `write.lock`: a stat sweep of committed files, a refresh, then **P-commit**: the pending files go into a private index, `commit-tree`, and a compare-and-set `update-ref`. Release the lock.
+- **S3.** Fetch by ref name with no lock held: `git fetch --no-tags --no-write-fetch-head <r> +refs/heads/<b>:refs/remotes/<r>/<b>`. A missing remote branch means the push will create it.
+- **S4.** Under `write.lock`: the gate judges the incoming commit against **every merge base** from `git merge-base --all` (the empty tree for unrelated histories); then the union merge, a compare-and-set `update-ref`, writing the new files into the data dir, and ingest. A failed gate stops the sync without pushing.
+- **S5.** Push with no lock held: `git push --porcelain --no-verify --no-signed <r> <sha>:refs/heads/<b>`. On "fetch first" or "non-fast-forward", back off and return to S3, at most 5 times. On success, update the tracking ref.
+- **S6.** Regenerate views, release `sync.lock`, return a machine-readable report.
 
-The refold moves from the brief's last step into step 3, so local readers see remote changes even if the push fails. With no remote configured, sync only commits. Dir mode has no sync.
-
-Status, all local and cheap: pending = uncommitted change files; ahead/behind = `git rev-list --left-right --count HEAD...<remote>/<branch>`, as of the last fetch; the last fetch time, stored in the state directory.
+The refold moves from the brief's last step into S4, so local readers see remote changes even if the push fails. With no remote, sync only commits; dir mode has no sync. Status (pending, unpushed, incoming, ahead/behind, last fetch) is computed locally, without the network (runtime.md section 11).
 
 Decided by Claude under the human's fast-track delegation (2026-12-20); implementation proceeds on this basis; the human may veto.
 
 ## Consequences
-- Easier: every step is a plain git command that a human can repeat by hand; a crash at any step leaves a state that the next sync continues from.
-- Two syncs must not interleave (for example, two agents calling `sync` at once), and in repo mode several projects share one clone. Both need a lock around git commands, which `runtime.md` must define. Listed as unresolved.
-- Git must never wait for a password when no terminal is attached, as in the MCP server. There sync runs git non-interactively and reports an authentication failure instead. Git child processes are killed on timeout, and the write lock is never held while they run: Beads once held its lock for almost nine hours behind a stuck `ssh` ([prior-art.md](../architecture/prior-art.md), finding F7).
-- "Pushed" is reported only after the remote ref is checked, and the result is machine-readable for the CLI and MCP ([prior-art.md](../architecture/prior-art.md), "Avoid" item 11 and "Copy" item 10).
-- Follow-up: sync tests with local bare repos that simulate several machines, including rejected pushes and a rewritten remote.
+- Easier: Matyan never runs `git merge` and never uses a worktree index, so a crash can't leave a half-done merge; the next sync finishes what a crashed one began (runtime.md section 16). Two syncs can't interleave.
+- Without a terminal (MCP, TUI), git runs non-interactively and fails instead of prompting. Network commands time out after 120 s, and the whole child process tree is killed. Beads once held its lock for almost nine hours behind a stuck `ssh` ([prior-art.md](../architecture/prior-art.md), finding F7).
+- "Pushed" is reported only from git's porcelain output for the exact ref ([prior-art.md](../architecture/prior-art.md), "Avoid" item 11).
+- A rewritten remote is detected and warned about. The union merge puts back files the rewrite dropped, and a rewrite that commits deletions is refused by the gate.
+- Follow-up: sync tests with local bare repos that simulate several machines, including rejected pushes, unrelated histories and a rewritten remote.

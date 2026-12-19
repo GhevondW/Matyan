@@ -27,7 +27,7 @@ An accepted ADR is not rewritten. To change a decision, write a new ADR that sup
 | [ADR-0008](0008-semantic-conflicts-and-inbox.md) | Semantic conflicts are recorded by the fold and reviewed in the inbox | proposed |
 | [ADR-0009](0009-validity-gate.md) | A validity gate that fails closed on any invalid change file | proposed |
 | [ADR-0010](0010-manifest.md) | The manifest is .matyan.toml, found by walking up | proposed |
-| [ADR-0011](0011-local-state-layout.md) | Local state layout, with hidden data and shared state per repo | proposed |
+| [ADR-0011](0011-local-state-layout.md) | Local state layout; branch-mode data is written through git plumbing, never checked out | proposed |
 | [ADR-0012](0012-generated-views.md) | Generated Markdown views with hash-based detection of hand edits | proposed |
 | [ADR-0013](0013-human-ui-tui.md) | The human UI is a TUI | accepted |
 | [ADR-0014](0014-format-versioning.md) | Format versioning with a per-change version and an upgrade-to-sync gate | proposed |
@@ -36,7 +36,7 @@ An accepted ADR is not rewritten. To change a decision, write a new ADR that sup
 | [ADR-0017](0017-trust.md) | Trust on first use for projects this machine did not create | proposed |
 | [ADR-0018](0018-no-compaction-in-v1.md) | No compaction or snapshots in v1 | proposed |
 | [ADR-0019](0019-workspace-layout.md) | A Cargo workspace of seven crates around a pure core | proposed |
-| [ADR-0020](0020-sync-procedure.md) | Explicit sync through the git CLI, with the lock held only for local steps | proposed |
+| [ADR-0020](0020-sync-procedure.md) | Explicit sync through the git CLI, with plumbing merges and short locks | proposed |
 | [ADR-0021](0021-mcp-tool-surface.md) | Twelve agent tools over MCP and the CLI, with compare-and-set guards | proposed |
 
 ## Template

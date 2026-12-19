@@ -37,6 +37,7 @@ Decided by Claude under the human's fast-track delegation (2026-12-20); implemen
 
 ## Consequences
 - Easier: one small file tells a client everything it needs to find the data; all three locations share one project format.
-- The manifest is committed on code branches. Two branches can carry different manifests, so two worktrees on different branches could point at different data. Changing `data` is rare; `matyan doctor` could warn when worktrees of one repo disagree.
+- The manifest is committed on code branches. Two branches can carry different manifests. v1 supports one data branch per repository, and a client whose manifest names a different project or location than the repo's index fails and names both (runtime.md section 3).
 - A manifest written by someone else can point at any URL and comes with agent-facing context, so it is untrusted until confirmed ([ADR-0017](0017-trust.md)).
-- Follow-up: a JSON Schema for the manifest; a rule for `repo:` values whose URL contains `#`.
+- For `repo:` values, the URL is everything before the last `#` (format.md section 2).
+- Follow-up: a JSON Schema for the manifest.

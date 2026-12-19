@@ -28,7 +28,7 @@ B, with these crates under `crates/`:
 | `matyan-core` | Model types, canonical JSON and hashing, HLC, change validation, the fold, `merge3`, conflicts. No IO. Property tests and the test-vector runner. | none |
 | `matyan-store` | Manifest parsing and discovery, data locations, state directories, the replica ID, atomic change-file IO, scanning, the write lock, the trust store. | core |
 | `matyan-index` | The SQLite index: ingest, per-ticket refold, queries (list, get, search, next, inbox, conflicts), rebuild. | core |
-| `matyan-git` | The `git` CLI wrapper: orphan branch and hidden data directory, data-repo clone, commit, fetch, inspection of incoming changes, merge, push with retry, ahead/behind. | none |
+| `matyan-git` | The `git` CLI wrapper: plumbing commits and union merges with a private index, the bare data-repo clone, fetch, the gate's diffs, push with retry, status. | none |
 | `matyan-engine` | The API every client uses: open and init, refresh, all writes, queries, sync with the validity gate, views, `human_only` checks, claim-loss notices. | core, store, index, git |
 | `matyan-mcp` | The stdio MCP server, over the engine. | engine |
 | `matyan-cli` | The `matyan` binary: the CLI, `matyan ui` (the TUI) and `matyan mcp`. | engine, mcp |
