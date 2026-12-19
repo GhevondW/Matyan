@@ -110,10 +110,10 @@ pub enum Command {
     Ui(Rest),
     /// The MCP server (milestone M2).
     Mcp(Rest),
-    /// Import tasks/*.md (milestone M5).
-    Import(Rest),
-    /// Link commits to tickets (milestone M4).
-    Link(Rest),
+    /// Import tasks/*.md files as tickets.
+    Import(crate::import::ImportArgs),
+    /// Link code commits to tickets through their `Ticket:` trailers.
+    Link(crate::link::LinkArgs),
 }
 
 /// Arguments of a command that is not implemented yet.
@@ -150,7 +150,12 @@ pub struct TrustArgs {
 pub struct CreateArgs {
     pub title: String,
     /// Description; `-` reads stdin.
-    #[arg(short = 'd', long = "desc", value_name = "text")]
+    #[arg(
+        short = 'd',
+        long = "desc",
+        value_name = "text",
+        allow_hyphen_values = true
+    )]
     pub desc: Option<String>,
     #[arg(long = "desc-file", value_name = "path")]
     pub desc_file: Option<PathBuf>,
@@ -282,10 +287,16 @@ pub struct UpdateArgs {
     #[arg(long = "desc-file", value_name = "path")]
     pub desc_file: Option<PathBuf>,
     /// Add text at the end of the description.
-    #[arg(long, value_name = "text")]
+    #[arg(long, value_name = "text", allow_hyphen_values = true)]
     pub append: Option<String>,
     /// An exact replacement in the description.
-    #[arg(long, num_args = 2, value_names = ["old", "new"], action = clap::ArgAction::Append)]
+    #[arg(
+        long,
+        num_args = 2,
+        value_names = ["old", "new"],
+        action = clap::ArgAction::Append,
+        allow_hyphen_values = true
+    )]
     pub replace: Vec<String>,
     /// Edit the ticket in the editor.
     #[arg(short = 'e', long)]

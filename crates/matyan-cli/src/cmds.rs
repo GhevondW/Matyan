@@ -294,8 +294,8 @@ pub fn run(ctx: &mut Ctx, cmd: &Command) -> Result<Output> {
         Command::Status(_) => Err(not_implemented("status", "M3")),
         Command::Ui(_) => Err(not_implemented("ui", "M6")),
         Command::Mcp(_) => Err(not_implemented("mcp", "M2")),
-        Command::Import(_) => Err(not_implemented("import", "M5")),
-        Command::Link(_) => Err(not_implemented("link scan", "M4")),
+        Command::Import(a) => crate::import::run(ctx, a),
+        Command::Link(a) => crate::link::run(ctx, a),
     }
 }
 
@@ -1007,7 +1007,9 @@ fn resolve(ctx: &mut Ctx, a: &ResolveArgs) -> Result<Output> {
                 }
                 "desc" => {
                     let t = ctx.engine()?.ticket(&c.ticket)?;
-                    let edited = edit_text(&t.description, ".md")?;
+                    let text = crate::markers::conflict_text(ctx.engine()?, &c, &t.description)?;
+                    let edited = edit_text(&text, ".md")?;
+                    crate::markers::check_saved(&edited)?;
                     let req = UpdateRequest {
                         id: c.ticket.clone(),
                         description: Some(DescriptionEdit::Replace {
