@@ -9,7 +9,13 @@ pub mod hlc;
 pub mod ids;
 pub mod layout;
 pub mod model;
+pub mod state;
+pub mod validate;
 
 pub use hlc::Hlc;
 pub use ids::{ChangeId, OpId, ReplicaId, TicketId};
 pub use model::{Actor, ActorKind, Change, ChangeRecord, EncodedChange, Op};
+pub use state::{
+    Ask, Claim, Conflict, ConflictKind, FieldValue, Note, ProjectState, State, TicketState,
+};
+pub use validate::{InvalidReason, ValidationError};
