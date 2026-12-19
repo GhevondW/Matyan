@@ -1,5 +1,10 @@
 """Line-based 3-way merge, exactly as specified in format.md section 8.5."""
 
+from array import array
+
+# Section 8.5, cost bound: above this, merge3 doesn't match lines.
+MAX_COST = 16777216
+
 
 def lines(text):
     """A line is a maximal substring ending in LF (LF included), or the
@@ -19,8 +24,9 @@ def lines(text):
 def matches(a, b):
     """One fixed longest common subsequence: map index in a -> index in b."""
     n, m = len(a), len(b)
-    # L[i][j] = length of an LCS of a[i:] and b[j:].
-    L = [[0] * (m + 1) for _ in range(n + 1)]
+    # L[i][j] = length of an LCS of a[i:] and b[j:]. Under the cost bound
+    # min(n, m) <= 4096, so 16-bit cells are enough.
+    L = [array("H", bytes(2 * (m + 1))) for _ in range(n + 1)]
     for i in range(n - 1, -1, -1):
         row, below = L[i], L[i + 1]
         ai = a[i]
@@ -46,6 +52,13 @@ def matches(a, b):
 def merge3(base, ours, theirs):
     """Returns (merged text, overlap). On overlap the later side (theirs) wins."""
     O, A, B = lines(base), lines(ours), lines(theirs)
+    if len(O) * max(len(A), len(B)) > MAX_COST:
+        # Cost bound: the first three answers are the full algorithm's too.
+        if ours == theirs or theirs == base:
+            return ours, False
+        if ours == base:
+            return theirs, False
+        return theirs, True
     MA, MB = matches(O, A), matches(O, B)
     common = sorted(k for k in MA if k in MB)
     out, overlap = [], False

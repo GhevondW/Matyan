@@ -78,9 +78,8 @@ def parse_hlc(text):
 def generate(last, now_ms):
     """Section 5, generation. `last` is the greatest HLC held, or None.
 
-    (now, 0) if now > last.wall, else (last.wall, last.counter + 1).
-    Not in format.md (proposed in the report): when last.counter is already
-    MAX_COUNTER, the next HLC is (last.wall + 1, 0), which is still greater.
+    (now, 0) if now > last.wall, else (last.wall, last.counter + 1); when
+    last.counter is already MAX_COUNTER, (last.wall + 1, 0).
     """
     if last is None or now_ms > last.wall:
         return check((now_ms, 0))

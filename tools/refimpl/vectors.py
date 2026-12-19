@@ -262,6 +262,12 @@ def verify_merge3(rep):
             rep.ok("merge3")
         else:
             rep.fail("merge3", c["name"], "result differs")
+    for c in load("merge3/cost-bound.json")["cases"]:
+        base, ours, theirs = (s_merge3.expand(c[k]) for k in ("base", "ours", "theirs"))
+        if merge3(base, ours, theirs) == (s_merge3.expand(c["result"]), c["overlap"]):
+            rep.ok("merge3")
+        else:
+            rep.fail("merge3", c["name"], "result differs")
 
 
 def load_changes(vector):

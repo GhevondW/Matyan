@@ -54,11 +54,14 @@ def next_order_and_deps():
                  create(t(13)), add(t(13), "deps", t(7)),                                 # active dep
                  create(t(14)), add(t(14), "deps", "mt-zzzz"),                            # unknown dep
                  create(t(15)), add(t(15), "deps", t(9)), set_(t(15), "status", "blocked"),
-                 create(t(16)), set_(t(16), "status", "cancelled"), add(t(16), "deps", t(9))])
+                 create(t(16)), set_(t(16), "status", "cancelled"), add(t(16), "deps", t(9)),
+                 create(t(17)), add(t(17), "deps", t(16)),                                # cancelled dep
+                 create(t(18)), add(t(18), "deps", t(16)), add(t(18), "deps", t(13))])    # one dep blocks
     now = BASE_MS + 60000
     v = s.vector("next-order-and-deps",
                  "Ready work: category todo (unset status = default_status todo), not "
-                 "deleted, every dep deleted or done (an unknown dep blocks). Order: "
+                 "deleted, every dep an existing ticket that is deleted, done or cancelled "
+                 "(an unknown dep blocks). Order: "
                  "priority (unset after 4), then created; tickets created in one change "
                  "keep their array order.")
     return run_queries(v, [{"q": "next", "now_ms": now, "actor": A1_ID}])

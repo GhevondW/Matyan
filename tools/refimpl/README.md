@@ -29,7 +29,7 @@ Both exit 0 on success. `verify` takes a few seconds. It checks that the vector 
 | `scenarios/*.py` | the vector definitions, one module per category, and the random history generator |
 | `vectors.py` | the `generate` / `verify` command |
 
-Comments cite format.md section numbers. Where the model implements a reading that format.md doesn't state (yet), the code says `READING`; the list is in `docs/spec/testvectors/README.md`.
+Comments cite format.md section numbers.
 
 ## Adding a vector
 

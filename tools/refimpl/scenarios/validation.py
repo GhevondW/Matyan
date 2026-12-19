@@ -143,6 +143,7 @@ SCHEMA_INVALID = [
     ("actor session empty", mutate(lambda c: c["actor"].update(session="")), "schema", "/actor/session", True),
     ("actor model of 65 characters", mutate(lambda c: c["actor"].update(model="m" * 65)), "schema", "/actor/model", True),
     ("actor via not a string", mutate(lambda c: c["actor"].update(via=True)), "schema", "/actor/via", True),
+    ("actor via not a name", mutate(lambda c: c["actor"].update(via="hand edit")), "schema", "/actor/via", True),
     ("seen missing", mutate(lambda c: c.pop("seen")), "schema", "/seen", True),
     ("seen is an array", mutate(lambda c: c.update(seen=[])), "schema", "/seen", True),
     ("seen key is not a replica ID", mutate(lambda c: c.update(seen={"Z!": "2026-12-19T22:10:03.551Z/2"})), "schema", "/seen/Z!", True),

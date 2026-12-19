@@ -172,6 +172,15 @@
    "json_schema": true
   },
   {
+   "text": "{\"actor\":{\"kind\":\"agent\",\"machine\":\"laptop\",\"model\":\"claude-opus-5-5\",\"name\":\"claude-code\",\"session\":\"s42\",\"via\":\"hand edit\"},\"hlc\":\"2026-12-20T00:01:12.004Z/0\",\"ops\":[{\"field\":\"status\",\"t\":\"set\",\"ticket\":\"mt-7f3k9\",\"value\":\"in_progress\"}],\"replica\":\"k3m9x2q7pa\",\"seen\":{\"z81rt5c0vb\":\"2026-12-19T22:10:03.551Z/2\"},\"v\":1}\n",
+   "name": "actor via not a name",
+   "path": "ops/2026-12/20261220T000112004Z-0-5fe000ba5b876d7647a9d0f182f72876.json",
+   "reason": "schema",
+   "detail": null,
+   "at": "/actor/via",
+   "json_schema": true
+  },
+  {
    "text": "{\"actor\":{\"kind\":\"agent\",\"machine\":\"laptop\",\"model\":\"claude-opus-5-5\",\"name\":\"claude-code\",\"session\":\"s42\"},\"hlc\":\"2026-12-20T00:01:12.004Z/0\",\"ops\":[{\"field\":\"status\",\"t\":\"set\",\"ticket\":\"mt-7f3k9\",\"value\":\"in_progress\"}],\"replica\":\"k3m9x2q7pa\",\"v\":1}\n",
    "name": "seen missing",
    "path": "ops/2026-12/20261220T000112004Z-0-aaea71130ea56d7737b44e258e37788f.json",

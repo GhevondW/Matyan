@@ -1,11 +1,11 @@
 {
  "name": "next-order-and-deps",
- "description": "Ready work: category todo (unset status = default_status todo), not deleted, every dep deleted or done (an unknown dep blocks). Order: priority (unset after 4), then created; tickets created in one change keep their array order.",
+ "description": "Ready work: category todo (unset status = default_status todo), not deleted, every dep an existing ticket that is deleted, done or cancelled (an unknown dep blocks). Order: priority (unset after 4), then created; tickets created in one change keep their array order.",
  "story": [
   "[2026-12-20T00:00:00.000Z] alpha writes ad45da9b as laptop/claude-code#s1 (hlc 2026-12-20T00:00:00.000Z/0): create mt-0001; set mt-0001 title=\"Ticket 1\"; set mt-0001 status=\"todo\"; set mt-0001 priority=2; create mt-0002; set mt-0002 title=\"Ticket 2\"; set mt-0002 status=\"todo\"; set mt-0002 priority=0; create mt-0003; set mt-0003 title=\"Ticket 3\"; set mt-0003 status=\"todo\"; create mt-0004; set mt-0004 title=\"Ticket 4\"; set mt-0004 status=\"todo\"; set mt-0004 priority=4; create mt-0005; set mt-0005 title=\"Ticket 5\"; set mt-0005 status=\"todo\"; set mt-0005 priority=0",
   "[2026-12-20T00:00:01.000Z] alpha writes 3f35a51f as laptop/claude-code#s1 (hlc 2026-12-20T00:00:01.000Z/0): create mt-0006; set mt-0006 title=\"Later P0\"; set mt-0006 priority=0",
   "[2026-12-20T00:00:02.000Z] alpha writes 1ef2b98a as laptop/claude-code#s1 (hlc 2026-12-20T00:00:02.000Z/0): create mt-0007; set mt-0007 status=\"in_progress\"; create mt-0008; set mt-0008 status=\"review\"; create mt-0009; set mt-0009 status=\"done\"; create mt-0010; set mt-0010 deleted=true; create mt-0011; set mt-0011 status=\"todo\"; set mt-0011 deleted=true",
-  "[2026-12-20T00:00:03.000Z] alpha writes 05ddebfe as laptop/claude-code#s1 (hlc 2026-12-20T00:00:03.000Z/0): create mt-0012; add mt-0012 deps=\"mt-0009\"; add mt-0012 deps=\"mt-0010\"; create mt-0013; add mt-0013 deps=\"mt-0007\"; create mt-0014; add mt-0014 deps=\"mt-zzzz\"; create mt-0015; add mt-0015 deps=\"mt-0009\"; set mt-0015 status=\"blocked\"; create mt-0016; set mt-0016 status=\"cancelled\"; add mt-0016 deps=\"mt-0009\""
+  "[2026-12-20T00:00:03.000Z] alpha writes dfdec8df as laptop/claude-code#s1 (hlc 2026-12-20T00:00:03.000Z/0): create mt-0012; add mt-0012 deps=\"mt-0009\"; add mt-0012 deps=\"mt-0010\"; create mt-0013; add mt-0013 deps=\"mt-0007\"; create mt-0014; add mt-0014 deps=\"mt-zzzz\"; create mt-0015; add mt-0015 deps=\"mt-0009\"; set mt-0015 status=\"blocked\"; create mt-0016; set mt-0016 status=\"cancelled\"; add mt-0016 deps=\"mt-0009\"; create mt-0017; add mt-0017 deps=\"mt-0016\"; create mt-0018; add mt-0018 deps=\"mt-0016\"; add mt-0018 deps=\"mt-0013\""
  ],
  "changes": [
   {
@@ -242,8 +242,8 @@
    }
   },
   {
-   "path": "ops/2026-12/20261220T000003000Z-0-05ddebfee454200ab52c4e94bb8785cf.json",
-   "id": "05ddebfee454200ab52c4e94bb8785cf",
+   "path": "ops/2026-12/20261220T000003000Z-0-dfdec8dff3a1f9e1e3a8bccc04200dc6.json",
+   "id": "dfdec8dff3a1f9e1e3a8bccc04200dc6",
    "change": {
     "actor": {
      "kind": "agent",
@@ -321,6 +321,32 @@
       "t": "add",
       "ticket": "mt-0016",
       "value": "mt-0009"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0017"
+     },
+     {
+      "field": "deps",
+      "t": "add",
+      "ticket": "mt-0017",
+      "value": "mt-0016"
+     },
+     {
+      "t": "create",
+      "ticket": "mt-0018"
+     },
+     {
+      "field": "deps",
+      "t": "add",
+      "ticket": "mt-0018",
+      "value": "mt-0016"
+     },
+     {
+      "field": "deps",
+      "t": "add",
+      "ticket": "mt-0018",
+      "value": "mt-0013"
      }
     ],
     "replica": "alpha",
@@ -341,7 +367,8 @@
     "mt-0001",
     "mt-0004",
     "mt-0003",
-    "mt-0012"
+    "mt-0012",
+    "mt-0017"
    ]
   }
  ]

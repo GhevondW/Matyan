@@ -1,0 +1,315 @@
+{
+ "cases": [
+  {
+   "name": "over the bound: ours equals theirs",
+   "lines": [
+    4097,
+    4097,
+    4097
+   ],
+   "base": [
+    {
+     "seq": [
+      0,
+      4097
+     ]
+    }
+   ],
+   "ours": [
+    "changed\n",
+    {
+     "seq": [
+      1,
+      4097
+     ]
+    }
+   ],
+   "theirs": [
+    "changed\n",
+    {
+     "seq": [
+      1,
+      4097
+     ]
+    }
+   ],
+   "result": [
+    "changed\n",
+    {
+     "seq": [
+      1,
+      4097
+     ]
+    }
+   ],
+   "overlap": false
+  },
+  {
+   "name": "over the bound: theirs equals base",
+   "lines": [
+    4097,
+    4097,
+    4097
+   ],
+   "base": [
+    {
+     "seq": [
+      0,
+      4097
+     ]
+    }
+   ],
+   "ours": [
+    "changed\n",
+    {
+     "seq": [
+      1,
+      4097
+     ]
+    }
+   ],
+   "theirs": [
+    {
+     "seq": [
+      0,
+      4097
+     ]
+    }
+   ],
+   "result": [
+    "changed\n",
+    {
+     "seq": [
+      1,
+      4097
+     ]
+    }
+   ],
+   "overlap": false
+  },
+  {
+   "name": "over the bound: ours equals base",
+   "lines": [
+    4097,
+    4097,
+    4097
+   ],
+   "base": [
+    {
+     "seq": [
+      0,
+      4097
+     ]
+    }
+   ],
+   "ours": [
+    {
+     "seq": [
+      0,
+      4097
+     ]
+    }
+   ],
+   "theirs": [
+    {
+     "seq": [
+      0,
+      4000
+     ]
+    },
+    "also changed\n",
+    {
+     "seq": [
+      4001,
+      4097
+     ]
+    }
+   ],
+   "result": [
+    {
+     "seq": [
+      0,
+      4000
+     ]
+    },
+    "also changed\n",
+    {
+     "seq": [
+      4001,
+      4097
+     ]
+    }
+   ],
+   "overlap": false
+  },
+  {
+   "name": "over the bound: both changed, no line matching (theirs wins, overlap)",
+   "lines": [
+    4097,
+    4097,
+    4097
+   ],
+   "base": [
+    {
+     "seq": [
+      0,
+      4097
+     ]
+    }
+   ],
+   "ours": [
+    "changed\n",
+    {
+     "seq": [
+      1,
+      4097
+     ]
+    }
+   ],
+   "theirs": [
+    {
+     "seq": [
+      0,
+      4000
+     ]
+    },
+    "also changed\n",
+    {
+     "seq": [
+      4001,
+      4097
+     ]
+    }
+   ],
+   "result": [
+    {
+     "seq": [
+      0,
+      4000
+     ]
+    },
+    "also changed\n",
+    {
+     "seq": [
+      4001,
+      4097
+     ]
+    }
+   ],
+   "overlap": true
+  },
+  {
+   "name": "over the bound by one longer side",
+   "lines": [
+    4096,
+    4097,
+    4096
+   ],
+   "base": [
+    {
+     "seq": [
+      0,
+      4096
+     ]
+    }
+   ],
+   "ours": [
+    "inserted\n",
+    {
+     "seq": [
+      0,
+      4096
+     ]
+    }
+   ],
+   "theirs": [
+    {
+     "seq": [
+      0,
+      4000
+     ]
+    },
+    "also changed\n",
+    {
+     "seq": [
+      4001,
+      4096
+     ]
+    }
+   ],
+   "result": [
+    {
+     "seq": [
+      0,
+      4000
+     ]
+    },
+    "also changed\n",
+    {
+     "seq": [
+      4001,
+      4096
+     ]
+    }
+   ],
+   "overlap": true
+  },
+  {
+   "name": "at the bound (4096 x 4096): the full algorithm merges",
+   "lines": [
+    4096,
+    4096,
+    4096
+   ],
+   "base": [
+    {
+     "seq": [
+      0,
+      4096
+     ]
+    }
+   ],
+   "ours": [
+    "changed\n",
+    {
+     "seq": [
+      1,
+      4096
+     ]
+    }
+   ],
+   "theirs": [
+    {
+     "seq": [
+      0,
+      4000
+     ]
+    },
+    "also changed\n",
+    {
+     "seq": [
+      4001,
+      4096
+     ]
+    }
+   ],
+   "result": [
+    "changed\n",
+    {
+     "seq": [
+      1,
+      4000
+     ]
+    },
+    "also changed\n",
+    {
+     "seq": [
+      4001,
+      4096
+     ]
+    }
+   ],
+   "overlap": false
+  }
+ ]
+}

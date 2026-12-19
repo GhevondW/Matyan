@@ -311,7 +311,7 @@ def check_change_object(obj):
     if "session" in actor:
         _actor_text(actor["session"], "/actor/session")
     if "via" in actor:
-        _string(actor["via"], "/actor/via")          # informational (4.2)
+        _pattern(actor["via"], NAME, "/actor/via", "a name")   # informational (4.2)
 
     check_seen(obj["seen"], obj["replica"], own_hlc)
 
@@ -325,12 +325,9 @@ def check_change_object(obj):
 
 
 def check_seen(seen, own_replica, own_hlc):
-    """Section 6. Keys are other replicas; values are HLCs.
-
-    Not stated as validity rules in format.md 4.3 (proposed in the report):
-    the writer's own replica MUST NOT appear (section 6 says so), and every
-    value is less than the change's own hlc (section 5 guarantees it for
-    every honest writer). The second rule keeps `saw` acyclic."""
+    """Section 6. Keys are other replicas; values are HLCs. The writer's own
+    replica MUST NOT appear, and every value is less than the change's own
+    hlc, which keeps `saw` acyclic."""
     if not isinstance(seen, dict):
         _fail("/seen", "must be an object")
     for r in sorted(seen):
@@ -466,9 +463,8 @@ def check_set_element(field, v, at):
 
 
 def check_config_value(key, v, at):
-    """Section 9 value shapes for the well-known keys. Not in format.md 7
-    (proposed in the report): they are checked at validation time, and
-    `null` means "back to the default" for every well-known key."""
+    """Section 7, config: the keys of section 9 have the shapes given there,
+    or `null` (the default); status names are unique."""
     if v is None:
         return
     if key == "statuses":

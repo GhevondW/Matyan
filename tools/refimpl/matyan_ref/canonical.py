@@ -23,9 +23,9 @@ Errors carry one of these codes (defined in docs/spec/testvectors/README.md):
 
 MAX_INT = 2 ** 53 - 1
 
-# Not in format.md 4.1 (proposed in the implementer's report): a nesting limit,
-# so that implementations whose JSON parser has a recursion limit (serde_json
-# defaults to 128) agree on validity. The top-level value is depth 1.
+# Section 4.1: arrays and objects nest at most 64 deep; the top-level value
+# is depth 1. (Implementations whose parser has another recursion limit,
+# like serde_json's 128, must enforce this one.)
 MAX_DEPTH = 64
 
 _WS = " \t\n\r"

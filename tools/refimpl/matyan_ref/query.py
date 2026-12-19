@@ -29,7 +29,7 @@ DEFAULTS = {
 
 def setting(state, key):
     """A well-known setting: its folded value, or the default when it was
-    never set (READING: or set to null)."""
+    never set or was set to null (section 9)."""
     op = state.project.config.get(key)
     if op is None or op.data["value"] is None:
         return DEFAULTS.get(key)
@@ -50,7 +50,7 @@ def field_value(st, name):
 
 
 def status_of(state, st):
-    """READING: a ticket whose status was never set has `default_status`."""
+    """A ticket whose status was never set has `default_status` (section 9)."""
     s = field_value(st, "status")
     return setting(state, "default_status") if s is None else s
 
@@ -72,11 +72,12 @@ def claimed_now(st, now_ms):
 
 def next_ready(state, now_ms, actor):
     """Section 8.9 `next`: not deleted; status category todo; every dependency
-    deleted or in category done; not claimed right now by someone else.
+    names an existing ticket that is deleted or in category done or
+    cancelled; not claimed right now by someone else.
 
-    Ordered by priority (0 first; READING: no priority sorts after 4), then
-    by `created` (READING: the total order of the first create op, so tickets
-    created in one change keep their array order)."""
+    Ordered by priority (0 first; no priority sorts after 4), then by the
+    total order of the first create op, so tickets created in one change
+    keep their array order."""
     tickets = existing(state)
     ready = []
     for tid, st in tickets.items():
@@ -92,11 +93,11 @@ def next_ready(state, now_ms, actor):
 
 
 def _dep_satisfied(state, tickets, dep):
-    """READING: a dependency on a ticket that doesn't exist blocks."""
+    """A dependency on a ticket that doesn't exist blocks."""
     st = tickets.get(dep)
     if st is None:
         return False
-    return is_deleted(st) or category(state, status_of(state, st)) == "done"
+    return is_deleted(st) or category(state, status_of(state, st)) in ("done", "cancelled")
 
 
 def _priority_key(st):
@@ -114,7 +115,7 @@ def cycle_id(members):
 
 
 def cycles(state):
-    """READING: one `cycle` conflict per strongly connected component of the
+    """Section 8.9: one `cycle` conflict per strongly connected component of the
     dependency graph of existing, non-deleted tickets that has two or more
     tickets, or one ticket that depends on itself."""
     live = {t: st for t, st in existing(state).items() if not is_deleted(st)}
@@ -173,8 +174,8 @@ def inbox(state, now_ms):
     """Section 8.9: unanswered asks, unresolved conflicts except kind claim
     (including cycles), and tickets in status category review.
 
-    READING: conflicts of tickets that exist (deleted or not); review
-    tickets that exist and are not deleted. Lists are sorted: asks by total
+    Conflicts of tickets that exist (deleted or not); review tickets that
+    exist and are not deleted. Lists are sorted: asks by total
     order, conflict IDs and ticket IDs by bytes."""
     del now_ms  # the inbox does not depend on time in version 1
     asks = [op for a, op in state.project.asks.items() if a not in state.project.answers]

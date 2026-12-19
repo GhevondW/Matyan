@@ -6,8 +6,6 @@ order. Tickets are independent (section 8): `fold_ticket` sees only the ops
 that name one ticket, and `fold_project` only project ops, which is what lets
 an index refold one ticket at a time (see index.py).
 
-Readings that differ from, or go beyond, the text of format.md are marked
-"READING" and listed in the implementer's report.
 """
 
 import hashlib
@@ -165,8 +163,7 @@ def apply_note(st, op):
 # ---------------------------------------------------- 8.5 description
 
 def version_text(st, change_id):
-    """READING (replaces 8.5's `versions[D] = result`): the version text of a
-    change B is the description text of the fold of B together with every
+    """Section 8.5: the version text of a change B is the description text of the fold of B together with every
     change B saw. It depends only on B and its causal past, so it is the same
     on every replica, and it is exactly the text B's writer had right after
     writing B. Only desc ops on this ticket matter, so this is a fold over
@@ -197,9 +194,9 @@ def base_text(st, d):
 
 
 def apply_desc(st, d):
-    """READING: always merge3(base_text, ours=text, theirs=d.text). When the
-    text equals base_text this is exactly the fast-forward of 8.5 step 1; when
-    it does not, a fast-forward would silently drop merged-in edits."""
+    """Section 8.5: always merge3(base_text, ours=text, theirs=d.text). When
+    the text equals base_text this is the fast-forward; when it does not, a
+    fast-forward would silently drop merged-in edits."""
     ours = st.text
     result, overlap = merge3(base_text(st, d), ours, d.data["text"])
     if overlap:
@@ -215,7 +212,7 @@ def apply_desc(st, d):
 # --------------------------------------------------------- 8.6 claims
 
 def _become_holder(st, op):
-    """Step 1 (READING: `op` and `last_change` are set too)."""
+    """Step 1: the claim op, since, last_change and expires_ms."""
     st.holder = {"actor": op.actor_id, "op": op, "since": op.change.hlc,
                  "last_change": op.change,
                  "expires_ms": op.change.hlc.wall + 1000 * op.data["lease_s"]}
@@ -282,7 +279,7 @@ def find_delete_conflicts(st):
 
 def find_create_conflict(st):
     """Two creates in concurrent changes: one conflict whose candidates are
-    all creates of the ticket. READING: its result is the first create."""
+    all creates of the ticket. Its result is the first create."""
     creates = [op for op in st.ops if op.t == "create"]
     for i, a in enumerate(creates):
         if any(concurrent(a.change, b.change) for b in creates[i + 1:]):
@@ -305,8 +302,7 @@ def _implicitly_resolves(cf, op):
 
 
 def resolve_conflicts(st):
-    """Explicit: the first `resolve` op naming the ID (READING: on the same
-    ticket, since tickets are independent). Otherwise implicit: the first op
+    """Explicit: the first `resolve` op on the same ticket naming the ID. Otherwise implicit: the first op
     of the right kind whose change saw every candidate's change. A resolve
     naming a cycle conflict has no effect (8.7): cycles are not fold
     conflicts, so no fold conflict has that ID."""
@@ -339,6 +335,6 @@ def fold_project(ops):
             ps.asks[op.id] = op
         elif op.t == "answer":
             ps.answers[op.data["ask"]] = op           # the last answer wins
-    # READING: an answer counts only if its `ask` names an ask op in the set.
+    # An answer counts only if its `ask` names an ask op in the set.
     ps.answers = {a: op for a, op in ps.answers.items() if a in ps.asks}
     return ps

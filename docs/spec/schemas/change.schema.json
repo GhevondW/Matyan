@@ -50,8 +50,8 @@
           "$ref": "defs.schema.json#/$defs/actorText"
         },
         "via": {
-          "type": "string",
-          "description": "Informational, e.g. view (4.2)."
+          "$ref": "defs.schema.json#/$defs/name",
+          "description": "Informational: a name, e.g. view (4.2)."
         }
       }
     },

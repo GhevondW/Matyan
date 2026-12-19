@@ -1,7 +1,7 @@
 """merge3 vectors (docs/spec/testvectors/merge3/). Results come from the
 algorithm of format.md 8.5; `want` pins the cases checked by hand."""
 
-from matyan_ref.merge3 import merge3
+from matyan_ref.merge3 import lines, merge3
 
 BASE = "one\ntwo\nthree\nfour\n"
 
@@ -58,7 +58,70 @@ CASES = [
 ]
 
 
+def seq(a, b):
+    """The lines "a\n", "a+1\n", ..., "b-1\n"."""
+    return "".join("%d\n" % i for i in range(a, b))
+
+
+def expand(text):
+    """A text field of cost-bound.json: a string, or a list of segments that
+    are strings or {"seq": [a, b]} (see testvectors/README.md)."""
+    if isinstance(text, str):
+        return text
+    return "".join(x if isinstance(x, str) else seq(*x["seq"]) for x in text)
+
+
+def compress(text):
+    """The inverse of expand: runs of consecutive number lines become seq."""
+    out, lit, i = [], [], 0
+    ls = text.splitlines(True)
+    while i < len(ls):
+        j = i
+        if ls[i].endswith("\n") and ls[i][:-1].isdigit() and (ls[i] == "0\n" or ls[i][0] != "0"):
+            start = int(ls[i][:-1])
+            while j < len(ls) and ls[j] == "%d\n" % (start + j - i):
+                j += 1
+        if j - i >= 2:
+            if lit:
+                out.append("".join(lit))
+                lit = []
+            out.append({"seq": [start, start + j - i]})
+            i = j
+        else:
+            lit.append(ls[i])
+            i += 1
+    if lit:
+        out.append("".join(lit))
+    assert expand(out) == text
+    return out
+
+
+N = 4097                     # 4097 x 4097 lines is over 16,777,216; 4096 x 4096 is not
+EDIT0 = lambda n: "changed\n" + seq(1, n)                              # noqa: E731
+EDIT4000 = lambda n: seq(0, 4000) + "also changed\n" + seq(4001, n)   # noqa: E731
+
+BOUND_CASES = [
+    # (name, base, ours, theirs, want result, want overlap)
+    ("over the bound: ours equals theirs", seq(0, N), EDIT0(N), EDIT0(N), EDIT0(N), False),
+    ("over the bound: theirs equals base", seq(0, N), EDIT0(N), seq(0, N), EDIT0(N), False),
+    ("over the bound: ours equals base", seq(0, N), seq(0, N), EDIT4000(N), EDIT4000(N), False),
+    ("over the bound: both changed, no line matching (theirs wins, overlap)",
+     seq(0, N), EDIT0(N), EDIT4000(N), EDIT4000(N), True),
+    ("over the bound by one longer side", seq(0, 4096), "inserted\n" + seq(0, 4096), EDIT4000(4096),
+     EDIT4000(4096), True),
+    ("at the bound (4096 x 4096): the full algorithm merges", seq(0, 4096), EDIT0(4096), EDIT4000(4096),
+     "changed\n" + seq(1, 4000) + "also changed\n" + seq(4001, 4096), False),
+]
+
+
 def generate():
+    bound = []
+    for name, base, ours, theirs, want, want_overlap in BOUND_CASES:
+        result, overlap = merge3(base, ours, theirs)
+        assert (result, overlap) == (want, want_overlap), name
+        bound.append({"name": name, "lines": [len(lines(base)), len(lines(ours)), len(lines(theirs))],
+                      "base": compress(base), "ours": compress(ours), "theirs": compress(theirs),
+                      "result": compress(result), "overlap": overlap})
     out = []
     for name, base, ours, theirs, want, want_overlap in CASES:
         result, overlap = merge3(base, ours, theirs)
@@ -66,4 +129,5 @@ def generate():
             assert (result, overlap) == (want, want_overlap), (name, result, overlap)
         out.append({"name": name, "base": base, "ours": ours, "theirs": theirs,
                     "result": result, "overlap": overlap})
-    return {"merge3/merge3.json": {"cases": out}}
+    return {"merge3/merge3.json": {"cases": out},
+            "merge3/cost-bound.json": {"cases": bound}}
