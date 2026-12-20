@@ -53,7 +53,7 @@ Unknown keys MUST be ignored and kept when a client rewrites the manifest.
 - A change's file name is `<YYYYMMDD>T<HHMMSSmmm>Z-<counter>-<id>.json`: the change's HLC (wall time in UTC, then the counter in decimal) and its change ID (section 4.3). Only the `<id>` part is authoritative. The rest is for humans and for listing order.
 - Files under `ops/` are never modified, renamed or deleted. A git merge of two replicas therefore only ever adds files.
 - Names under `ops/` that begin with `.` are not changes. Writers use them for temporary files (`.<name>.tmp`); readers and validation ignore them, and they MUST NOT be committed.
-- Other names in the project directory are reserved for later versions (for example `snapshots/`). Version 1 writers never create them, and the version 1 validity gate refuses an incoming merge that adds them (section 10).
+- Other names in the project directory are reserved for later versions (for example `snapshots/`). Version 1 writers never create them. Version 1 readers ignore them: they are not op paths, so the validity gate keeps them in merges without reading them (section 10). A later version that gives them meaning raises `v` for any change that depends on them.
 - The root of each project directory holds a `.gitattributes` file containing exactly `* -text` and a line feed (for `branch:` data the project directory is the branch root). It stops git from converting line endings, which would break the byte-exact change files.
 - An **op path** is a path with a directory segment equal to `ops`. Paths that are not op paths are not part of the format: Matyan never validates, reads or materializes them, and a merge keeps them as they are on the incoming side. A data repo created with a README, for example, works unchanged.
 
