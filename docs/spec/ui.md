@@ -216,7 +216,7 @@ The review works one ticket at a time; `]` and `[` go to the next and previous t
 | `1`–`9` | Take candidate n | As `o` or `t`, for any candidate. |
 | `m` | Keep merged | Only `resolve` with `keep`: the state stays as it is now ("set the conflict aside and store things as they are"). |
 | `e` | Edit | A new value: a prompt for a field (filled in with the current value), the editor for the description (below). Writes the value and `resolve` with `edit`. |
-| `D` | Delete ticket | Deletes the ticket (`set deleted true`) and resolves every conflict on it with `edit`; for tickets that are no longer needed. |
+| `D` | Delete ticket | Deletes the ticket (`set deleted true`) and resolves every conflict on it with `edit`, except claims, which it resolves with `keep`, and cycles, which a `resolve` can't settle (mcp.md section 3.7); for tickets that are no longer needed. |
 | `u` | Undo | Clears the row's staged choice. |
 | `M` | Keep all | Stages `m` on every row of this ticket. |
 

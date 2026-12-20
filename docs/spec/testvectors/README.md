@@ -70,7 +70,7 @@ Canonical error codes (they appear as `detail` of the validation reason `not_can
 
 ### Reason codes
 
-Checks run in this order; the first failure wins. The codes are those of the Rust core (`matyan_core::validate::InvalidReason`).
+Checks run in this order; the first failure wins. The codes are those of the Rust core (`matyan_core::validate::InvalidReason`). `unknown_op`, `structure` and `schema` are one step: it checks the change key by key, in no fixed order among the three codes. A file with several faults in that step may get a different reason in another implementation; whether it is valid is the same. The vectors have one fault each, so their reason is fixed.
 
 | `reason` | `detail` | Meaning |
 |---|---|---|
@@ -112,6 +112,8 @@ Checks run in this order; the first failure wins. The codes are those of the Rus
 ### The state dump
 
 The dump is a JSON value; two states are equal when their dumps have the same canonical JSON. HLCs are in text form, actors are actor IDs (section 4.2) and ops are op IDs (section 6).
+
+Its canonical JSON follows the rules of section 4.1 except the nesting limit of 64: the dump nests a change's values deeper than the change file did (a field value by 2 levels, a conflict candidate's value by 4), so a valid state can have a dump deeper than 64; its depth stays bounded by that of the change files.
 
 ```
 Dump      = {"tickets": {<ticket ID>: Ticket},   every ticket that exists (8.1)

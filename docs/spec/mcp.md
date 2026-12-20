@@ -74,7 +74,7 @@ Ticket text written by other people or machines is shown whether or not the proj
 ### 3.3 Statuses and human-only transitions
 
 - A status the server writes MUST be listed in the project's `statuses` (format.md section 9); otherwise the call fails with `E_UNKNOWN_STATUS`, and the message lists the valid names.
-- A status listed in `human_only` cannot be set by an agent: `E_HUMAN_ONLY`, with the hint to move the ticket to a `review` status or to call `ask_human`. This applies to every path that would write `set status`: `create`, `update`, the start rule of `claim`, the `status` of `release` and `handoff`, the `block` of `ask_human`, a conflict choice `ours`, `theirs` or `pick`, and view edits. Choosing `keep` on a conflict whose kept value is human-only is allowed, because it writes no `set`.
+- A status listed in `human_only` cannot be set by an agent: `E_HUMAN_ONLY`, with the hint to move the ticket to a `review` status or to call `ask_human`. This applies to every path that would write `set status`: `create`, `update`, the start rule of `claim`, the `status` of `release` and `handoff`, the release rule (section 3.4), the `block` of `ask_human`, a conflict choice `ours`, `theirs` or `pick`, and view edits. Choosing `keep` on a conflict whose kept value is human-only is allowed, because it writes no `set`.
 - Leaving a human-only status is allowed (an agent may reopen a `done` ticket).
 - "The first status of category C" means the first entry of `statuses` with category C. Defaults: todo `todo`, active `in_progress`, blocked `blocked`, review `review`, done `done`.
 - The CLI applies the same rule to agents: it writes as kind `agent` whenever `MATYAN_AGENT` is set or `CLAUDECODE=1` is in the environment, and it has no flag to claim to be human (cli.md section 2). So an agent can't set a human-only status through the shell by accident.
@@ -94,7 +94,7 @@ The lease is the call's `lease_s`, or the project's `lease_s` (default 1800 seco
 - An agent can take a claim only from another session of itself. Taking one from someone else is the human's call (`matyan claim --takeover`, `matyan release --force`); the `E_CLAIMED` hint says so when the agent asked for `takeover`, and otherwise points to `next`.
 - **Automatic renewal.** When this session writes to a ticket it holds (`update`, `comment`, `handoff` without `release`, `ask_human` with that ticket) and less than half of its lease remains, the server adds a renewing `claim` op, with the lease the session last used, to the same change.
 - **Start rule.** `claim` (and `next` or `create` with `claim: true`) also sets the status to the first `active` status when the ticket's status is in category `todo`, unless `start: false`. The `set status` op is in the same change as the claim.
-- **Release rule.** `release` (and `handoff` with `release: true`) also sets the status to `default_status` when the ticket's status is in category `active`, unless a `status` is given. Released work in progress is then offered by `next` again. Other categories are left alone: a ticket the agent moved to `review` stays there.
+- **Release rule.** `release` (and `handoff` with `release: true`) also sets the status to `default_status` when the ticket's status is in category `active`, unless a `status` is given. Released work in progress is then offered by `next` again. Other categories are left alone: a ticket the agent moved to `review` stays there. The rule applies to a forced release too, and it never sets a human-only status for an agent (section 3.3): when `default_status` is human-only, an agent's release without a `status` fails with `E_HUMAN_ONLY` and writes nothing; with a `status` of its own it goes ahead.
 - Losing a claim is reported with the `claim_lost` notice; a lease that ran out with no successor, with `lease_expired`.
 
 ### 3.5 Sync before claim
@@ -134,8 +134,8 @@ Conflicts are resolved through `update` (section 5.7) with `resolve` (conflict I
 
 - `keep` accepts the merged state as it is now ("set the conflict aside and store things as they are", requirement R1). `dismiss` has the same effect and records that the conflict was not a real problem.
 - A resolution on a conflict that is already resolved is skipped and reported (`cf-... already resolved by <actor>`); it is not an error, because two agents may race.
-- When `choice` is `ours`, `theirs` or `pick`, the same call MUST NOT also set the conflict's field (`E_ARG`).
-- A call that deletes the ticket (`deleted: true`) satisfies `edit` for a conflict of any kind.
+- When `choice` is `ours`, `theirs` or `pick`, the same call MUST NOT also set what the candidate gives (`E_ARG`): the conflict's field for kind `field`, the description for kind `desc`, also when the value given equals the current one. For kind `delete`, a `deleted` in the call that agrees with the candidate is accepted and writes nothing more; one that contradicts it is `E_ARG`.
+- A call that deletes the ticket (`deleted: true`, also on a ticket that is already deleted) satisfies `edit` for a conflict of any kind except `claim` (`E_CHOICE`) and `cycle` (`E_NOT_RESOLVABLE`), as the table says.
 
 ### 3.8 View edits
 
@@ -549,7 +549,7 @@ created mt-4hx2p todo p3 Warn on clock skew in matyan status
 
 - At least one change or `resolve` is required. At most one of `description`, `description_append` and `description_edits`.
 - Values equal to the current ones write no op; the response lists them as unchanged.
-- On a deleted ticket, only `deleted: false` (possibly with other changes) or `resolve` is accepted; anything else fails with `E_DELETED`.
+- On a deleted ticket, only `deleted: false` (possibly with other changes) or `resolve` is accepted; anything else fails with `E_DELETED`. Next to `resolve`, `deleted: true` is accepted too: it is an unchanged value and writes no op (`matyan resolve --delete`, cli.md section 6.14).
 - A `+<id>` in `deps` that would close a cycle among tickets that are not deleted fails with `E_CYCLE`. (Cycles can still form from concurrent changes on two machines; they show up as `cycle` conflicts.)
 - All ops of one call, the `resolve` ops included, are one change.
 

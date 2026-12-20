@@ -38,6 +38,7 @@ An accepted ADR is not rewritten. To change a decision, write a new ADR that sup
 | [ADR-0019](0019-workspace-layout.md) | A Cargo workspace of eight crates around a pure core | accepted |
 | [ADR-0020](0020-sync-procedure.md) | Explicit sync through the git CLI, with plumbing merges and short locks | accepted |
 | [ADR-0021](0021-mcp-tool-surface.md) | Twelve agent tools over MCP and the CLI, with compare-and-set guards | accepted |
+| [ADR-0022](0022-review-hardening.md) | Hardening from the code review (agent trust, unsafe paths, lasting blocks, status names) | proposed |
 
 ## Template
 

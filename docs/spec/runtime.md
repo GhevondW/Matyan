@@ -168,12 +168,12 @@ A disposable cache (D16), built with `rusqlite` and bundled SQLite. Pragmas: `jo
 | `notes` | `op_id`, `ticket`, `hlc`, `actor_id`, `kind`, `body` | Includes the synthetic `rev:` notes. |
 | `conflicts` | `id`, `ticket`, `kind`, `field`, `candidates` (JSON), `result_op`, `resolved_by`, `seq` | `seq` is the ingest that first found the conflict; it drives the "new conflicts" output. |
 | `config` | `key`, `value` (JSON), `op_id` | |
-| `asks` | `op_id`, `question`, `options`, `ticket`, `actor_id`, `hlc`, `answer`, `answer_op`, `answer_actor` | |
+| `asks` | `op_id`, `replica`, `question`, `options`, `ticket`, `actor_id`, `hlc`, `answer`, `answer_op`, `answer_actor` | `replica` gives the total order of format.md section 6 for the inbox. |
 | `search` | FTS5: `ticket` UNINDEXED, `title`, `body` (description, notes, labels) | `tokenize='unicode61 remove_diacritics 2'` |
 | `dirs` | `path`, `mtime_ns`, `listed_at_ms` | The refresh fast path. |
 | `rejected` | `path`, `reason`, `checked_at_ms` | Invalid files that block the project. |
 
-**`schema_version`** covers both the tables and the fold code; any change to either one bumps it.
+**`schema_version`** covers both the tables and the fold code; any change to either one bumps it. The current value is 2.
 
 **Rebuild** happens when:
 - the file is missing;
@@ -183,7 +183,12 @@ A disposable cache (D16), built with `rusqlite` and bundled SQLite. Pragmas: `jo
 
 If the version is **newer**, the process refuses to touch the index, with "index built by a newer Matyan; upgrade or restart this process". Without that rule two versions could keep rebuilding over each other.
 
-The rebuild runs under `write.lock` in one transaction: drop and create all tables, list every file, validate every byte, ingest everything, and store a new `epoch`. If any file is invalid, the transaction is rolled back and the project is blocked. A corrupt file is first deleted together with its `-wal` and `-shm`. On Windows a file that another process holds open can't be deleted; the error then asks the user to close other Matyan processes. Other processes see the new epoch, or a replaced file, at their next refresh (section 6, step 1).
+The rebuild runs under `write.lock` in one transaction: drop and create all tables, list every file, validate every byte, ingest everything, and store a new `epoch`. If any file is invalid, the project is blocked, and what happens to the index depends on whether a usable one exists:
+
+- **A usable index:** the rebuild is rolled back. The index keeps its rows, and with them `changes.bytes`, from which `doctor --fix` restores pending files (section 17); the invalid files are recorded in `rejected`. This is why `doctor --fix` runs before `--rebuild` (cli.md section 6.20).
+- **No usable index** (missing, corrupt, or an older `schema_version`): the index is built from the valid files, and the invalid ones are recorded in `rejected`.
+
+A corrupt file is first deleted together with its `-wal` and `-shm`. On Windows a file that another process holds open can't be deleted; the error then asks the user to close other Matyan processes. Other processes see the new epoch, or a replaced file, at their next refresh (section 6, step 1).
 
 ## 8. Locks
 
@@ -270,13 +275,15 @@ An **op path** is any path in the data branch with a directory segment equal to 
 
 `B` is `refs/heads/<b>`. `X` is `<lock dir>/data.index`, a scratch index used only through `GIT_INDEX_FILE=X`. All procedures run under `write.lock`.
 
+A ref is looked up **exactly**: `git for-each-ref --format='%(refname) %(objectname)' -- <ref>`, keeping only the line whose name equals `<ref>` (section 11). `git rev-parse -q --verify <ref>` MUST NOT be used: when the ref is missing it falls back to other refs, such as the tag `refs/tags/refs/heads/<b>`, which a fetch of the code repo can bring along.
+
 **P-commit** (commit the pending files):
-1. `old` = `git rev-parse -q --verify B`; absent in repo mode before the first commit.
+1. `old` = the exact lookup of `B`; absent in repo mode before the first commit.
 2. If `materialized` ≠ `old`, run P-reconcile first.
 3. `GIT_INDEX_FILE=X git read-tree <old>`, or `git read-tree --empty` if there is no `old`.
 4. `tracked` = `GIT_INDEX_FILE=X git ls-files -z`. The files are every regular file at an op path in the data dir with no path segment starting with `.`. `pending` = files − tracked. This covers every project in a repo-mode data dir.
-5. Validate every pending file in full. If one belongs to the project being synced, abort with `E_INVALID_DATA`. If one belongs to another project of the same data dir, leave it out and report it.
-6. If nothing is pending, stop. Otherwise get the blob IDs from `git hash-object -w --no-filters --stdin-paths` (absolute paths, one per line).
+5. Validate every pending file in full. If one belongs to the project being synced, record it in `rejected` and abort with `E_INVALID_DATA`; as in S2 (section 10), the block lasts until the file is repaired. If one belongs to another project of the same data dir, leave it out and report it.
+6. If nothing is pending, stop. Otherwise get the blob IDs from `git hash-object -w --no-filters --stdin-paths` (absolute paths, one per line), in batches of at most 500 paths: each batch is one command with the local timeout (section 9.2), so a large import never needs more than that from one process.
 7. `GIT_INDEX_FILE=X git update-index -z --add --index-info`, fed records `100644 SP <blob> TAB <path> NUL`.
 8. `tree` = `GIT_INDEX_FILE=X git write-tree`.
 9. `commit` = `git commit-tree <tree> [-p <old>] -m "matyan: <n> changes from <machine>"`.
@@ -284,9 +291,9 @@ An **op path** is any path in the data branch with a directory segment equal to 
 11. Write `materialized` = `commit`, and set `committed = 1` for these changes in each affected index.
 
 **P-reconcile** (make the data dir hold every op file of `B`):
-1. `tip` = `git rev-parse B`; `m` = the content of `materialized`, or the empty tree if it is absent. If `tip` = `m`, stop.
+1. `tip` = the exact lookup of `B`; `m` = the content of `materialized`, or the empty tree if it is absent. If `tip` = `m`, stop.
 2. `git diff-tree -r -z --raw --no-renames --no-abbrev <m> <tip>` (plumbing: porcelain `diff` reads user settings such as `diff.relative`), keeping op paths only.
-3. Only status `A` with mode `100644` or `100755` is accepted. Any `M`, `D` or `T`, a symlink (`120000`) or a gitlink (`160000`) blocks the project (`E_INVALID_DATA`, "data branch changed outside Matyan").
+3. Only status `A` with mode `100644` or `100755` is accepted. Any `M`, `D` or `T`, a symlink (`120000`), a gitlink (`160000`) or a path that P-gate step 3 refuses blocks the project (`E_INVALID_DATA`, "data branch changed outside Matyan").
 4. Read the blobs with `git cat-file --batch`; it reads one ID per line and answers `<id> blob <size> LF <bytes> LF`. Validate each blob with its path.
 5. Write each file as in section 5, step 8. An identical existing file is skipped; a different one blocks the project.
 6. fsync the directories, then write `materialized` = `tip`.
@@ -294,7 +301,7 @@ An **op path** is any path in the data branch with a directory segment equal to 
 **P-gate** (judge incoming commit `R` against ours, `H`; requirement R2, D9):
 1. `bases` = `git merge-base --all H R`. If there are none (unrelated histories, such as two machines that each created the branch), use the empty tree.
 2. For each base: `git diff-tree -r -z --raw --no-renames --no-abbrev <base> <R>`. One diff per base is used because the three-dot form `H...R` fails with "no merge base" for unrelated histories, and with several bases it silently uses one of them (lab-verified).
-3. On op paths only status `A` with mode `100644` or `100755` is allowed. Anything else rejects the whole merge, with the path and the reason (`modified`, `deleted`, `type changed`, `symlink`, `submodule`).
+3. On op paths only status `A` with mode `100644` or `100755` is allowed. Anything else rejects the whole merge, with the path and the reason (`modified`, `deleted`, `type changed`, `symlink`, `submodule`). An op path is also refused when a segment could leave the data dir or git would not put it in an index (format.md section 10): reason `unsupported` when any segment is empty, `.` or `..`, contains `\`, starts with a drive prefix (`C:`), or names `.git` as git sees it (in any case, with trailing dots, spaces or `:<stream>` as NTFS allows, such as `.git.`, as the short name `git~1`, or with code points that HFS+ ignores); reason `bad_path` when a segment of its project directory starts with `.`. A tree from a remote can hold such names, because fetch does not run fsck.
 4. Read every added blob (`cat-file --batch`) and validate it with its path (format.md section 4.3). An unsupported `v` rejects the merge with "remote has format version <v>; upgrade Matyan".
 5. Non-op paths are not validated (format.md sections 3 and 10). They are listed in the report (at most 20) and kept by P-merge.
 6. A valid addition at a path that `H` already has is identical by construction (the name contains the content hash), so it is harmless.
@@ -306,7 +313,8 @@ An **op path** is any path in the data branch with a directory segment equal to 
    1. `GIT_INDEX_FILE=X git read-tree H`.
    2. `update-index -z --add --index-info` with every gated addition.
    3. Non-op changes from the first base to `R` are applied the same way, theirs winning; a deletion is the record `0 <null id> TAB <path>`, where the null ID has the repository's hash length (40 or 64 zeros). Non-op paths are never materialized.
-   4. `git write-tree`, then `new` = `git commit-tree <tree> -p H -p R -m "matyan: merge <remote>/<b>"`.
+   4. `git write-tree`, then diff `H` and `R` each against the tree, as in P-reconcile step 2. The union MUST keep every op file of both sides unchanged: if either diff has anything but additions on an op path, refuse the merge and change nothing. `update-index` exits 0 while it silently skips a path it refuses (a `.git`-like segment) and replaces a directory with a file of the same name (an incoming non-op file `ops` over our `ops/`), and the gate, which judges `base..R` only, can't see either.
+   5. `new` = `git commit-tree <tree> -p H -p R -m "matyan: merge <remote>/<b>"`.
 
    The lab checked that this union equals `git merge-tree --write-tree H R` (git 2.38 or later, which is therefore not required).
 4. `git update-ref B <new> H` (compare-and-set).
@@ -322,11 +330,11 @@ Git modes run steps S0–S6 (D20). A sync is per data dir; in repo mode it cover
   - In repo mode, if neither `B` nor `refs/remotes/origin/<b>` exists, ask the remote for its default branch (`git ls-remote --symref origin HEAD`). If it names another branch, point the clone's `HEAD` at it (`git symbolic-ref HEAD refs/heads/<default>`) before fetching, use it as `b`, and add the warning `default_branch` (section 12).
 - **S1.** Ingest hand-edited views (section 15).
 - **S2.** Under `write.lock`:
-  1. Do a stat sweep: compare every committed file's size and mtime with `changes.size` and `changes.mtime_ns`. For a file that differs, compare its bytes with `changes.bytes`. Equal bytes only update `mtime_ns`. Other bytes fail the sync with `E_INVALID_DATA` (reason `modified`) before anything is committed (R2), and `doctor --fix` rewrites the file from git.
+  1. Do a stat sweep: compare every committed file's size and mtime with `changes.size` and `changes.mtime_ns`. For a file that differs, compare its bytes with `changes.bytes`. Equal bytes only update `mtime_ns`. Other bytes fail the sync with `E_INVALID_DATA` (reason `modified`) before anything is committed (R2), and `doctor --fix` rewrites the file from git. The file is recorded in `rejected`, so the block is stored in the index: every later command, in every process, fails with `E_INVALID_DATA` until the file is repaired (section 6, step 4).
   2. Refresh, then run P-commit (which runs P-reconcile first if needed).
   3. Release the lock.
 - **S3.** Fetch, with no lock held. With no remote, go to S6 (`committed <n> changes; no remote configured`).
-  1. Record `R_old` = `git rev-parse -q --verify refs/remotes/<r>/<b>`.
+  1. Record `R_old` = the exact lookup of `refs/remotes/<r>/<b>` (section 9.4).
   2. Run `git fetch --quiet --no-tags --no-recurse-submodules --no-write-fetch-head <r> +refs/heads/<b>:refs/remotes/<r>/<b>`.
      - **On failure:** run `git ls-remote --exit-code --heads <r> refs/heads/<b>`. Exit 2 means the remote has no branch yet; go to S5 with `H2` = tip and no `R`, and the push creates the branch. Otherwise classify git's stderr: `could not read Username`, `terminal prompts disabled`, `Authentication failed`, `Permission denied` or `Host key verification failed` mean `auth`; `Could not resolve host`, `Failed to connect`, `Connection refused`, `timed out` or `Network is unreachable` mean `offline`; anything else is `error`. Then record `attempt_at` and `error` in `last_fetch` (section 11), report and stop with `E_SYNC`. The local commit is kept.
      - **On success:** write `last_fetch`, and set `R` = the tracking ref. If `R_old` exists and `git merge-base --is-ancestor R_old R` fails, the remote was rewritten: add the warning `remote_rewritten` and continue. The union merge puts back whatever the rewrite dropped.
@@ -407,7 +415,7 @@ The `last_fetch` file is `{"ok_at":..., "attempt_at":..., "error":null|{"kind","
 
 **Opening a fresh clone** whose manifest says `branch:` follows steps 2–4 under `write.lock` (if a second process arrives at the same time, it waits and then finds the work done). The branch comes from `B` if it exists, else from `refs/remotes/<r>/<b>`, else a new root commit. In the last case the CLI prints `no data branch found locally; created an empty one. Run matyan sync to fetch the remote's data.` A normal clone has `origin/<b>`. A single-branch or shallow clone doesn't, and gets the empty root; its first sync merges the unrelated histories, which the gate allows. The project starts untrusted (section 13).
 
-**Repo mode** (`--data repo:<url>#<p>`):
+**Repo mode** (`--data repo:<url>#<p>`). A `<p>` with an `ops` segment is refused with `E_ARG` (format.md section 2), at init and at every open, before step 1.
 1. Create `$MATYAN_HOME/repos/<h>/` and take its `write.lock`.
 2. If `git/` is missing, run `git clone --bare --quiet <url> git.tmp-<random>`, then rename it to `git`. The clone takes the remote's object format and default branch (for an empty remote, the local `init.defaultBranch`). Add the tracking refspec by running the S3 fetch once. A failed clone (or that first fetch) is `E_SYNC` with git's message.
 3. If `B` doesn't contain `<p>/`, commit `<p>/.gitattributes`. Get its blob from `hash-object -w --no-filters --stdin`, then run P-commit's steps 3 and 7–10 (with no `B` yet, `read-tree --empty` and no `-p`).
@@ -421,7 +429,7 @@ Opening a repo-mode manifest on a new machine runs steps 1–2 and 4, without th
 
 - **Key:** the data location, not the manifest path, so that every worktree of a repo shares one decision. The keys are `branch:<G>#<b>`, `repo:<url>#<p>` and `dir:<canonical data dir>`. `$MATYAN_HOME/trusted.toml` holds `[[project]]` entries with `location`, `project`, `manifest` (the path where trust was given, for display), `at` and `how` (`init` or `trust`).
 - **When to ask:** the first time a client opens a location that isn't listed. `matyan init` adds its entry itself. A fresh clone, a copied or moved repo, and a new data repo all start untrusted.
-- **CLI with a TTY:** show the manifest, the remote URL (`git remote get-url <r>`), the data location, the ticket count and the first 20 lines of `config.context`, then ask `Trust this project? [y/N]`. Reading local data to show this is safe for a human. `matyan trust [--yes]` does the same explicitly, and `matyan trust --revoke` removes the entry.
+- **CLI with a TTY:** show the manifest, the remote URL (`git remote get-url <r>`), the data location, the ticket count and the first 20 lines of `config.context`, then ask `Trust this project? [y/N]`. Reading local data to show this is safe for a human. `matyan trust [--yes]` does the same explicitly, and `matyan trust --revoke` removes the entry. An agent can't grant trust: `matyan trust` run as an agent fails with `E_HUMAN_ONLY`, `--yes` included (cli.md section 6.2).
 - **CLI without a TTY, and the MCP server:** read tools work. Writes, sync and view ingestion fail with `E_UNTRUSTED`. `config.context` is withheld (mcp.md section 3.2). The `untrusted` notice tells the agent to ask the human to run `matyan trust` in `<manifest dir>`.
 
 ## 14. Claims across machines
@@ -482,7 +490,7 @@ Git can't leave a half-done merge or a `MERGE_HEAD` behind, because Matyan never
 | The user's `git fetch` runs at the same time | `cannot lock ref` from the S3 fetch | Treated as transient: one retry after 1 s. | None needed. |
 | Data dir deleted | The data dir is missing at open | Recreated. `materialized` is reset and P-reconcile restores every committed file; pending files are rewritten from `changes.bytes` (reported). If the index is gone too, pending changes are lost. | Automatic. |
 | Data branch changed by hand (checked out, committed or reset) | S0 worktree check; P-reconcile sees `M`/`D`, or a CAS failure | Sync refused, or the project blocked. | Switch away from the branch; restore the branch tip; `doctor`. |
-| Files in the data dir edited by hand | New files at refresh, changed bytes at the S2 sweep, missing files at refresh | A valid new file is accepted as a change; anything else blocks the project. | `doctor --fix`. |
+| Files in the data dir edited by hand | New files at refresh, changed bytes at the S2 sweep or P-commit, missing files at refresh | A valid new file is accepted as a change; anything else blocks the project. A file changed in place stays blocked in the index (`rejected`), for every later command and process. | `doctor --fix`. |
 | Clock skew | A change's `wall` > now + 10 min (warning `clock_skew`) | HLCs follow the furthest clock, so causality holds. Leases look longer on a machine that is behind and shorter on one that is ahead. | Fix NTP; no data repair needed. |
 | State dir copied with the repo | `replica.json` path mismatch; duplicate replica at merge | New replica ID; the copied index stays valid (paths are relative); trust is asked again. | Automatic. |
 | Index corrupt or from a newer version | Open error, or `schema_version` | Rebuild, or a refusal (section 7). | Automatic, or upgrade. |

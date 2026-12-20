@@ -35,8 +35,10 @@ data = "branch:matyan-data"   # where the data lives
 Data locations, all using the same project directory format (section 3):
 
 - `branch:<name>`: an orphan branch of the repo that contains the manifest. Its tree root is the project directory. `<name>` is a valid git branch name; the default is `matyan-data`.
-- `repo:<git-url>#<path>`: the directory `<path>` inside a separate data repo, which may hold many projects. The URL is everything before the last `#`. `<path>` is relative, uses `/`, and contains no `#` and no `..` segment; it may be `.`.
+- `repo:<git-url>#<path>`: the directory `<path>` inside a separate data repo, which may hold many projects. The URL is everything before the last `#`. `<path>` is relative, uses `/`, and contains no `#`, no `..` segment and no `ops` segment; it may be `.`. With an `ops` segment, every file of the project would be at an op path (section 3), so a client MUST refuse such a `<path>` before it clones the data repo.
 - `dir:<path>`: a plain directory, relative to the directory of the manifest. No sync. Meant for tests and purely local use.
+
+A client MUST refuse either `<path>` form if it contains a `\` or a segment that starts with a drive prefix such as `C:` (on Windows, joining such a segment replaces the whole path).
 
 Unknown keys MUST be ignored and kept when a client rewrites the manifest.
 
@@ -368,6 +370,7 @@ Validation is deterministic and doesn't depend on the clock. It looks only at th
 - A client MUST validate every change before it writes it, before it commits or pushes it, and before it merges incoming changes. Incoming data is checked before the merge, so a bad remote never touches local data.
 - A client MUST NOT open a project, for reading or writing, while any file under `ops/` is invalid or has a `v` it does not support. It reports every bad file and why (fail closed). `matyan doctor` shows the details.
 - An incoming merge is valid only if every change to an op path (section 3) is the addition of a valid change file at `<project-dir>/ops/<YYYY-MM>/<name>.json`, for any project directory in the data repo. A modification, rename or deletion of an op path, or the addition of any other file under an `ops` directory, makes the merge invalid as a whole. Changes to other paths are not validated; they are kept in the merge and never read. Unrelated histories (two replicas that both started the project before their first sync) are allowed under the same rule; a path present on both sides is identical, because change files are content-addressed.
+- An op path that could name a file outside the data directory, or that git would not put in an index, makes the merge invalid too: a path with an empty, `.` or `..` segment, a `\`, a segment that starts with a drive prefix (`C:`), a segment that names `.git` (in any case, or in a spelling that NTFS or HFS+ reads as `.git`, such as `.git.` or `git~1`), or a project directory with a segment that starts with `.`. The merge result MUST hold every op file of both sides, unchanged.
 
 ## 11. Versioning and evolution
 

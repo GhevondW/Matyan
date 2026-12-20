@@ -7,9 +7,10 @@
 - Synopsis: `matyan <command> [arguments] [flags]`. Flags may come before or after arguments. `matyan help <command>` and `<command> --help` show usage.
 - **Output formats** (`--format human|compact|json`, or the shorthands `--compact` and `--json`):
   - `human`: tables and labelled fields, for people. The default for a human actor (section 2).
-  - `compact`: the line formats of mcp.md section 4, byte for byte what the twin MCP tool returns (section 7), notices included. The default for an agent actor. Commands without a twin print their human format, except `inbox` and `conflicts`, which print Q-lines, C-lines and T-lines.
+  - `compact`: the line formats of mcp.md section 4, byte for byte what the twin MCP tool returns (section 7), notices included, except that hints name CLI commands instead of MCP calls (`hint: matyan claim mt-7f3k9 --takeover`, not `claim {"id":"mt-7f3k9","takeover":true}`). The default for an agent actor. Commands without a twin print their human format, except `inbox` and `conflicts`, which print Q-lines, C-lines and T-lines.
   - `json`: exactly one JSON object and a line feed on stdout, errors included (section 5). Nothing prompts; a command that would need confirmation fails with `E_ARG` unless `--yes` is given.
 - Warnings and errors go to stderr in the human format, prefixed `warning:` and `error:`; in the compact format they are notices and `error` lines on stdout, as in MCP. Color only in the human format, when stdout is a terminal and `NO_COLOR` is not set.
+- Output written to a terminal, in any format, shows control characters escaped (`\u{1b}`), except line feed, tab and a carriage return before a line feed, so that ticket text from other machines can't send escape sequences to the terminal. Output to a pipe or a file gets the exact bytes.
 - **IDs.** Wherever a ticket ID is expected, the CLI also accepts the part after the dash (`9a1cd` means `mt-9a1cd`), a unique prefix with at least 3 characters after the dash (`mt-9a1`), and an alias (`T-0003`, section 6.24). Conflict IDs (`cf-...`) and ask IDs (`q-...` with at least 6 hex characters, or the full op ID) are accepted by `show`, `resolve` and `answer`. An ambiguous ID fails with `E_AMBIGUOUS` and lists the matches.
 - **Text arguments.** `-` reads the text from stdin.
 - **Durations** in flags: `90s`, `30m`, `2h`, `1d`, or plain seconds.
@@ -207,6 +208,7 @@ Trust this project? [y/N]
 
 - The entry is keyed by the **data location**, not the manifest path, so every worktree and every manifest that points to the same data shares one decision. A fresh clone, a copied or moved repo, and a new data repo start untrusted.
 - `--yes` trusts without asking; `--revoke` removes the entry; `--list` lists the entries.
+- Only the human grants trust: the context it unlocks can carry instructions to agents. Run by an agent actor (`MATYAN_AGENT` set or `CLAUDECODE=1`, section 2), `matyan trust` fails with `E_HUMAN_ONLY`, with or without `--yes`. `--list`, `--revoke` and a project that is already trusted work as usual.
 - Trust covers later changes to the context too. `matyan status` shows when the context last changed and who changed it.
 
 JSON: `{"trusted": <bool>, "location": ..., "project": ..., "manifest": <path>}`; with `--list`: `{"entries": [{"location": ..., "project": ..., "manifest": ..., "at": ..., "how": "init"|"trust"}]}`.
@@ -432,7 +434,7 @@ Conflict resolution from the shell (requirement R1), with the semantics of mcp.m
 | `--dismiss` | Not a real problem; same effect as `--keep`. |
 | `--set <value>` | Field conflicts: give the field a new value (choice `edit`). |
 | `--edit` | Description conflicts: open the editor on the current text, with each overlapping hunk between markers (below). Saving writes the edited text and resolves the conflict; the CLI refuses to save while markers remain. Field conflicts: prompts for the value. |
-| `--delete` | Delete the ticket and resolve the conflict (choice `edit`). |
+| `--delete` | Delete the ticket and resolve the conflict (choice `edit`). On a ticket that is already deleted, only the conflict is resolved. Not for kinds `claim` and `cycle` (mcp.md section 3.7). |
 | `--all` | Every unresolved conflict except kinds `claim` and `cycle`, or every one on `--ticket`. With `--ours` or `--theirs`, conflicts where that choice doesn't apply are skipped and listed. |
 
 ```
@@ -562,7 +564,7 @@ Runs every check and prints one line for each, `ok`, `warn` or `FAIL`, with deta
 | `conflicts` | The number of unresolved conflicts (information only). |
 
 - `--fix` repairs what is local, as runtime.md section 17 lists: it restores missing or changed committed files from git and pending files from the index's copy of their bytes, recreates a missing data dir or state dir, and regenerates the views. It never changes a valid change file.
-- `--rebuild` rebuilds the index from the files (runtime.md section 7), and re-binds it after a deliberate rename.
+- `--rebuild` rebuilds the index from the files (runtime.md section 7), and re-binds it after a deliberate rename. With both options, `--fix` runs first: a rebuild that finds invalid files keeps the index, and with it the copies `--fix` restores from.
 - `--quarantine` moves invalid files under `ops/` that are neither committed nor recorded in the index to `<state dir>/quarantine/`, so that the project opens again. Invalid files that came in through git history need a fix on the remote (runtime.md section 17); `doctor` names the commit to look at.
 - Exit: 0 when no check failed; 6 when `manifest`, `ops` or `incoming` failed; 1 when another check failed.
 
@@ -588,7 +590,7 @@ matyan config --machine get|set|list [<key> [<value>]]
 ```
 
 - Project settings are `config` ops (format.md section 9). `<value>` is parsed as JSON, or taken as a string if it doesn't parse. `--file` reads a string from a file (for `context`). `set <key> null` clears a key.
-- The well-known keys of format.md section 9 are validated before writing (the `config` check of `doctor`), and only a human actor may set them (`E_HUMAN_ONLY` otherwise).
+- The well-known keys of format.md section 9 are validated before writing (the `config` check of `doctor`), and only a human actor may set them (`E_HUMAN_ONLY` otherwise). A `default_status` or `human_only` value MUST name statuses of `statuses` (`E_ARG` otherwise, listing the statuses). A `statuses` value that drops a status that `default_status` or `human_only` names is written, with a warning; so the default status can be renamed in two steps: first `statuses`, then `default_status`.
 - `get` prints the value as JSON, except that a string is printed raw. `list` prints `key = value` lines and marks defaults with `(default)`.
 - `--machine` reads and writes `~/.matyan/config.toml` instead (runtime.md section 2); its keys are `machine`, `human`, `sync.timeout_s`, `sync.push_retries` and `lock.timeout_s`.
 
@@ -603,7 +605,8 @@ matyan link scan [--repo <dir>] [--rev <range>] [--all] [--dry-run]
 Links code commits to tickets through their `Ticket:` trailers (brief section 4).
 
 - The code repo is `--repo`, or the git work tree that contains the manifest.
-- The scan reads `git -C <repo> --no-optional-locks log --no-color --format=%H%x1f%(trailers:key=Ticket,valueonly,unfold,separator=%x1e)%x1d --end-of-options <range> --`, with the rules of runtime.md section 9.2 (no hooks, `LC_ALL=C`, stdin from the null device, a timeout). Git parses the trailers, and keys match case-insensitively, as in git.
+- The scan reads `git -C <repo> --no-optional-locks log --no-color --no-show-signature --format=%H%x1f%(trailers:key=Ticket,valueonly,unfold,separator=%x1e)%x1d --end-of-options <range> --`, with the rules of runtime.md section 9.2 (no hooks, `LC_ALL=C`, stdin from the null device, a timeout). Git parses the trailers, and keys match case-insensitively, as in git. `--no-show-signature` keeps a user's `log.showSignature` from printing signature checks into the output.
+- Each record is the commit ID, US (`0x1f`), the trailer values separated by RS (`0x1e`), then GS (`0x1d`) and a line feed. Records are split at GS + LF only: a trailer value comes from a commit message and may hold US, RS or GS, but never a line feed (`unfold`), so a control character inside a value can't forge a record for another commit.
 - `<range>`: `--rev`; else `<last>..HEAD`, where `<last>` is the commit the previous scan of this work tree stopped at (`link-scan.json` in the state dir, runtime.md section 2), if it is an ancestor of `HEAD`; else all of `HEAD`. `--all` scans every ref except the data branch and its remote-tracking refs (`--exclude=refs/heads/<b> --exclude=refs/remotes/*/<b> --all` in place of `--end-of-options <range>`). `--rev` and `--all` together are `E_ARG`.
 - A scan without `--rev` and `--dry-run` records `HEAD` as the work tree's new `<last>`; `--rev` and `--dry-run` leave `link-scan.json` alone.
 - Each trailer value is split at commas and whitespace, and each part is resolved as an ID. Aliases work, so `Ticket: T-0003` reaches the imported ticket. Parts that name no ticket it can link are listed in `unknown` with a reason (`unknown ticket`, `ambiguous: ...` or `deleted`) and reported as `unknown_ticket` notices.
@@ -706,7 +709,7 @@ A small, bounded snapshot for an agent at session start and after context compac
 
 If the result is still over 2,400 characters, the context is cut further, then the handoff notes are dropped. `prime` writes nothing to the project.
 
-**`--hook`** reads the hook's JSON from stdin, if stdin isn't a terminal. If it has a `session_id`, the session becomes the first 8 characters of the base-32 form (ticket-ID alphabet) of its SHA-256, so every command of one agent session gets the same actor. If `CLAUDE_ENV_FILE` is set (Claude Code's SessionStart hooks provide it), `prime` appends `export MATYAN_AGENT=<name>` and `export MATYAN_SESSION=<session>` to that file, so the agent's later shell commands carry the identity. A Claude Code setup, for example (`.claude/settings.json`):
+**`--hook`** reads the hook's JSON from stdin, if stdin isn't a terminal. If it has a `session_id`, the session becomes the first 8 characters of the base-32 form (ticket-ID alphabet) of its SHA-256, so every command of one agent session gets the same actor. If `CLAUDE_ENV_FILE` is set (Claude Code's SessionStart hooks provide it), `prime` appends `export MATYAN_AGENT=<name>` and `export MATYAN_SESSION=<session>` to that file, so the agent's later shell commands carry the identity. `<name>` is the agent name cleaned as in mcp.md section 2 (`claude-code` if there is none). Claude Code sources the file before every command, so a value must not run as code or split into words: one made only of ASCII letters, digits, `-`, `_` and `.` is written as it is, any other in single quotes (each `'` as `'\''`). A Claude Code setup, for example (`.claude/settings.json`):
 
 ```json
 {"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"matyan prime --hook"}]}]}}
@@ -748,7 +751,7 @@ The twin of the MCP tool `resume` (mcp.md section 5.10), for the actor of sectio
 
 ## 7. Agents on the CLI
 
-The CLI is a first-class agent interface next to the MCP server: agents with a shell may use either, or both. Every MCP tool has a CLI twin with the same rules, guards and error codes (mcp.md section 1 has the table: `next`, `show`/`get`, `search`, `claim`, `release`, `create`, `update`, `comment`, `handoff`, `resume`, `ask`, `sync`). The MCP parameters become flags (`labels: ["+x","-y"]` is `--add-label x --rm-label y`; `detail: "full"` is `--full`; `if_rev` is `--if-rev`), the compact output is the same text, and `--json` prints the structured result.
+The CLI is a first-class agent interface next to the MCP server: agents with a shell may use either, or both. Every MCP tool has a CLI twin with the same rules, guards and error codes (mcp.md section 1 has the table: `next`, `show`/`get`, `search`, `claim`, `release`, `create`, `update`, `comment`, `handoff`, `resume`, `ask`, `sync`). The MCP parameters become flags (`labels: ["+x","-y"]` is `--add-label x --rm-label y`; `detail: "full"` is `--full`; `if_rev` is `--if-rev`), the compact output is the same text (with hints as CLI commands, section 1), and `--json` prints the structured result.
 
 - **Identity.** The CLI writes as an agent whenever `MATYAN_AGENT` is set or `CLAUDECODE=1` (section 2). An agent's shell commands are one actor only if they share a session. Without one, every agent of that name on the machine is the same actor (`laptop/claude-code`), so parallel agents would count as the holder of each other's claims. Set `MATYAN_SESSION`, or let `prime --hook` set it (section 6.27).
 - **Session state.** With a session, the CLI keeps what the MCP server keeps in memory (delivered notices, touched tickets, the session's asks, description bases, the recorded model) in a small per-session file in the local state directory (runtime.md), so event notices and description bases work across invocations. Without a session, only state notices are shown, on every command, and the description base is the current head. With a session, state notices (such as `sync_stale` or `untrusted`) are shown once per session, like the MCP server's, in the same table order, at most 10 at a time, the rest held for the next command.
