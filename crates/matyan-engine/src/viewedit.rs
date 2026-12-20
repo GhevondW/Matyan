@@ -52,6 +52,27 @@ pub struct ViewReport {
 }
 
 impl ViewReport {
+    /// The text of the warning this report raises, for the warning's `message`: the notice
+    /// line is `! <kind> <subject>: <message>` (mcp.md 4.5), so for `view_rejected` it leaves
+    /// out the kind and the ticket that [`ViewReport::message`] starts with.
+    pub(crate) fn warning_text(&self) -> String {
+        match self.kind {
+            ViewReportKind::Rejected => match self.value.as_deref() {
+                Some(v) => format!(
+                    "{} {v} not applied ({})",
+                    self.field.as_deref().unwrap_or("edit"),
+                    self.reason
+                ),
+                None => format!(
+                    "{} not applied ({})",
+                    self.field.as_deref().unwrap_or("edit"),
+                    self.reason
+                ),
+            },
+            _ => self.message(),
+        }
+    }
+
     /// The `view_rejected` notice line of mcp.md 4.5 (without the `! ` prefix), or a warning.
     pub fn message(&self) -> String {
         match self.kind {
@@ -118,6 +139,7 @@ impl Engine {
         let mut generated = Generated::load(&dir);
         let now = system_now_ms();
         let mut changed = false;
+        let mut refreshed = false;
         let mut accepted = Vec::new();
         let records: Vec<(String, ViewRecord)> = generated
             .views
@@ -167,10 +189,16 @@ impl Engine {
                     continue;
                 }
             };
+            if !refreshed {
+                // The stale-view rule compares with the state now: changes that reached the
+                // data dir since the last refresh (a pull, another replica's files) count.
+                self.refresh()?;
+                refreshed = true;
+            }
             let reports = self.apply_view_edit(&id, &rec, &parsed, true)?;
             for r in reports {
                 if r.kind != ViewReportKind::Ingested {
-                    self.warn("view_rejected", Some(id.clone()), r.message());
+                    self.warn("view_rejected", Some(id.clone()), r.warning_text());
                 }
                 self.view_reports.push(r);
             }
@@ -191,6 +219,7 @@ impl Engine {
             let mut generated = Generated::load(&dir);
             let mut report = views::ViewsReport::default();
             let now = self.clock.now_ms();
+            let mut pending = Vec::new();
             for id in &accepted {
                 if let Ok(t) = matyan_core::TicketId::parse(id) {
                     crate::views::regenerate_one(
@@ -201,9 +230,11 @@ impl Engine {
                         self.lease_rule,
                         &mut generated,
                         &mut report,
+                        &mut pending,
                     )?;
                 }
             }
+            crate::views::write_pending(&dir, &mut generated, pending)?;
             generated.save(&dir)?;
         }
         Ok(())
@@ -229,7 +260,18 @@ impl Engine {
         let settings = ProjectSettings::from_project(&self.index.get_project()?);
         let agent = self.actor.kind == ActorKind::Agent;
         let p = &parsed.values;
-        let g = &rec.values;
+        // An editor buffer opened before the view was last regenerated, then saved over it,
+        // holds an older generation: its `updated` line names a change older than the record's.
+        // It is compared with the values of its own generation (the fold up to that change), so
+        // that what changed since is neither reverted (scalars, the description) nor removed or
+        // re-added (sets) by values the human never edited.
+        let older = self.older_generation(&tid, &parsed.ro.updated, &rec.ro.updated)?;
+        let older_values = older.as_ref().map(views::view_values);
+        let g = older_values.as_ref().unwrap_or(&rec.values);
+        let head = match &older {
+            Some(then) => then.description.head.as_ref().map(|h| h.to_string()),
+            None => rec.head.clone(),
+        };
         let mut req = UpdateRequest {
             id: id.to_string(),
             ..UpdateRequest::default()
@@ -244,7 +286,9 @@ impl Engine {
             })
         };
         const STALE: &str = "it also changed since the view was generated";
-        if p.title != g.title {
+        // A scalar the view sets to the value the ticket has now needs no write (and isn't
+        // stale: both sides agree).
+        if p.title != g.title && p.title != cur.title {
             if cur.title != g.title {
                 reject("title", p.title.clone(), STALE);
             } else if p.title.is_empty()
@@ -256,7 +300,7 @@ impl Engine {
                 req.title = Some(p.title.clone());
             }
         }
-        if p.status != g.status {
+        if p.status != g.status && p.status != cur.status {
             match &p.status {
                 _ if cur.status != g.status => reject("status", opt_str(&p.status), STALE),
                 None => reject("status", "null".into(), "a status can't be cleared"),
@@ -274,11 +318,13 @@ impl Engine {
                 Some(s) => req.status = Some(s.clone()),
             }
         }
-        if p.priority != g.priority {
+        if p.priority != g.priority && p.priority != cur.priority {
             match p.priority {
-                _ if cur.priority != g.priority => {
-                    reject("priority", format!("{:?}", p.priority), STALE)
-                }
+                _ if cur.priority != g.priority => reject(
+                    "priority",
+                    p.priority.map_or("null".into(), |n| n.to_string()),
+                    STALE,
+                ),
                 Some(n) if (0..=4).contains(&n) => req.priority = Some(n),
                 other => reject(
                     "priority",
@@ -287,14 +333,14 @@ impl Engine {
                 ),
             }
         }
-        if p.assignee != g.assignee {
+        if p.assignee != g.assignee && p.assignee != cur.assignee {
             if cur.assignee != g.assignee {
                 reject("assignee", opt_str(&p.assignee), STALE);
             } else {
                 req.assignee = Some(p.assignee.clone());
             }
         }
-        if p.ticket_type != g.ticket_type {
+        if p.ticket_type != g.ticket_type && p.ticket_type != cur.ticket_type {
             match &p.ticket_type {
                 _ if cur.ticket_type != g.ticket_type => {
                     reject("type", opt_str(&p.ticket_type), STALE)
@@ -317,8 +363,7 @@ impl Engine {
         req.deps = diff(&p.deps, &g.deps);
         req.links = diff(&p.links, &g.links);
         if !views::same_description(&p.description, &g.description) {
-            let base = rec
-                .head
+            let base = head
                 .as_deref()
                 .and_then(|h| matyan_core::ChangeId::parse(h).ok());
             req.description = Some(DescriptionEdit::Replace {
@@ -333,7 +378,8 @@ impl Engine {
             ("updated", &ro.updated, &rec.ro.updated),
             ("notes", &ro.notes, &rec.ro.notes),
         ] {
-            if a != b {
+            // An older generation's read-only lines differ from the record's by nature.
+            if a != b && (older.is_none() || field == "id") {
                 reports.push(ViewReport {
                     ticket: id.to_string(),
                     kind: ViewReportKind::Ignored,
@@ -393,6 +439,32 @@ impl Engine {
             }),
         }
         Ok(reports)
+    }
+
+    /// The ticket as an older generation of its view showed it: the fold of the ticket's
+    /// changes up to the one its `updated` line names. `None` if that line is the record's, or
+    /// doesn't name a change of the ticket older than the record's (it was edited by hand).
+    fn older_generation(
+        &self,
+        tid: &matyan_core::TicketId,
+        updated: &str,
+        recorded: &str,
+    ) -> Result<Option<matyan_core::TicketState>> {
+        if updated == recorded {
+            return Ok(None);
+        }
+        let Ok(at) = updated.parse::<matyan_core::Hlc>() else {
+            return Ok(None);
+        };
+        if recorded.parse::<matyan_core::Hlc>().is_ok_and(|r| at >= r) {
+            return Ok(None);
+        }
+        let changes = self.index.changes_for_ticket(tid)?;
+        if !changes.iter().any(|c| c.change.hlc == at) {
+            return Ok(None);
+        }
+        let past: Vec<_> = changes.into_iter().filter(|c| c.change.hlc <= at).collect();
+        Ok(Some(crate::fold::fold_ticket(tid, &past)))
     }
 }
 

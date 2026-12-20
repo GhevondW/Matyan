@@ -665,18 +665,41 @@ impl Engine {
 
     pub(crate) fn resolve_now(&self, input: &str) -> Result<Target> {
         let input = input.trim();
-        if let Some(rest) = input.strip_prefix("cf-") {
-            if rest.len() == 12 && rest.bytes().all(|c| c.is_ascii_hexdigit()) {
-                return Ok(Target::Conflict(input.to_string()));
+        // A project prefix may itself be `cf` or `q` (`^[a-z][a-z0-9]{0,7}$`): its ticket IDs
+        // then look like conflict or ask IDs, so those forms fall back to a ticket.
+        let prefix = self.prefix();
+        let lower = input.to_ascii_lowercase();
+        if lower.starts_with("cf-") {
+            let ticket = (prefix == "cf").then(|| ids::resolve_ticket(&self.index, prefix, input));
+            if let Some(Ok(id)) = ticket {
+                return Ok(Target::Ticket(id));
+            }
+            if matyan_core::ids::is_conflict_id(&lower) {
+                return Ok(Target::Conflict(lower));
+            }
+            if let Some(Err(e)) = ticket {
+                return Err(e);
             }
             return Err(Error::arg(format!(
                 "{input} is not a conflict ID (cf- and 12 hex characters)"
             )));
         }
         if input.starts_with("q-") || input.parse::<OpId>().is_ok() {
+            if prefix == "q" && input.starts_with("q-") {
+                let ticket = ids::resolve_ticket(&self.index, prefix, input);
+                if let Ok(id) = ticket {
+                    return Ok(Target::Ticket(id));
+                }
+                // Not in the form of an ask ID: the ticket's error says more.
+                return match ids::resolve_ask(&self.index, input) {
+                    Ok(ask) => Ok(Target::Ask(ask)),
+                    Err(e) if e.code == ErrorCode::Arg => ticket.map(Target::Ticket),
+                    Err(e) => Err(e),
+                };
+            }
             return ids::resolve_ask(&self.index, input).map(Target::Ask);
         }
-        ids::resolve_ticket(&self.index, self.prefix(), input).map(Target::Ticket)
+        ids::resolve_ticket(&self.index, prefix, input).map(Target::Ticket)
     }
 
     // ----- reads -------------------------------------------------------------------------
@@ -789,18 +812,33 @@ impl Engine {
         let tickets = self.tickets_for(&ctx, &page)?;
         let mut hidden = Hidden::default();
         let explicit = !f.statuses.is_empty() || !f.categories.is_empty();
-        for s in ctx.summaries.values().filter(|s| s.exists) {
-            if s.deleted {
-                if !f.deleted {
-                    hidden.deleted += 1;
+        if !f.deleted || (!f.all && !explicit) {
+            // Count among the tickets the other filters pass (labels, type, held, ...), so the
+            // counts are what `--all` or `--deleted` would add to this list.
+            let relaxed = ListFilter {
+                all: true,
+                deleted: true,
+                sort: SortKey::Id,
+                limit: None,
+                offset: 0,
+                ..f.clone()
+            };
+            for id in filter_ids(&ctx, &relaxed, &me, only)? {
+                let Some(s) = ctx.summaries.get(&id) else {
+                    continue;
+                };
+                if s.deleted {
+                    if !f.deleted {
+                        hidden.deleted += 1;
+                    }
+                    continue;
                 }
-                continue;
-            }
-            if !f.all && !explicit {
-                match ctx.category(s) {
-                    Category::Done => hidden.done += 1,
-                    Category::Cancelled => hidden.cancelled += 1,
-                    _ => {}
+                if !f.all && !explicit {
+                    match ctx.category(s) {
+                        Category::Done => hidden.done += 1,
+                        Category::Cancelled => hidden.cancelled += 1,
+                        _ => {}
+                    }
                 }
             }
         }
@@ -1229,7 +1267,8 @@ impl Engine {
                 Some(ans) => ans.hlc.wall_ms + 7 * DAY >= now,
             })
             .rev()
-            .take(5)
+            // At most 5 Q-lines; not cut in full detail (mcp.md 5.10).
+            .take(if q.full { usize::MAX } else { 5 })
             .map(ask_dto)
             .collect();
 

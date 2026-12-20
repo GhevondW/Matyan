@@ -919,6 +919,8 @@ impl Engine {
         for i in &invalid {
             counts.skipped += 1;
             let alias = i.path.rsplit('/').next().and_then(|n| {
+                // `T-0003-slug.md` or `T-0003.md`.
+                let n = n.strip_suffix(".md").unwrap_or(n);
                 let id: String = n.split('-').take(2).collect::<Vec<_>>().join("-");
                 is_task_id(&id).then_some(id)
             });
