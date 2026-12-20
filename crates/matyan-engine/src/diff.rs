@@ -71,10 +71,23 @@ pub fn diff_items(before: &TicketState, after: &TicketState) -> Vec<String> {
         .chain(after.fields.keys())
         .filter(|k| !crate::read::KNOWN_FIELDS.contains(&k.as_str()))
         .collect();
+    // An extra field's value can be any JSON: cut at 60 characters, as C-lines cut field values
+    // (mcp.md 4.3), so a `changed` notice stays one short line.
+    let cut = |s: String| {
+        if s.chars().count() <= 60 {
+            s
+        } else {
+            format!("{}...", s.chars().take(60).collect::<String>())
+        }
+    };
     for f in extra {
         let (b, a) = (before.field(f), after.field(f));
         if b != a {
-            items.push(format!("{f} {}->{}", item_value(b), item_value(a)));
+            items.push(format!(
+                "{f} {}->{}",
+                cut(item_value(b)),
+                cut(item_value(a))
+            ));
         }
     }
     let old: BTreeSet<&str> = before.notes.iter().map(|n| n.id.as_str()).collect();
@@ -84,4 +97,35 @@ pub fn diff_items(before: &TicketState, after: &TicketState) -> Vec<String> {
         }
     }
     items
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use matyan_core::state::FieldValue;
+    use matyan_core::{Hlc, TicketId};
+
+    #[test]
+    fn long_extra_field_values_are_cut() {
+        let before = TicketState::new(TicketId::parse("mt-7f3k9").unwrap());
+        let mut after = before.clone();
+        let long = "x".repeat(500);
+        after.fields.insert(
+            "import".into(),
+            FieldValue {
+                value: serde_json::json!({ "source": long }),
+                op: "3f9a0c2e1b7d4a6f8e5c9b0a1d2e3f40/0".parse().unwrap(),
+                hlc: Hlc::new(1, 0),
+                actor: "laptop/alice".into(),
+            },
+        );
+        let items = diff_items(&before, &after);
+        assert_eq!(items.len(), 1, "{items:?}");
+        let expected: String = serde_json::to_string(&serde_json::json!({ "source": long }))
+            .unwrap()
+            .chars()
+            .take(60)
+            .collect();
+        assert_eq!(items[0], format!("import null->{expected}..."));
+    }
 }

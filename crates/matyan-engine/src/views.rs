@@ -377,6 +377,8 @@ pub(crate) struct ParsedView {
 
 /// Parses a view; the error says why it can't be read.
 pub(crate) fn parse(text: &str) -> std::result::Result<ParsedView, String> {
+    // Some editors save UTF-8 with a byte-order mark; it is not part of the view.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let text = text.replace("\r\n", "\n");
     let rest = text
         .strip_prefix("---\n")
@@ -448,9 +450,12 @@ pub(crate) fn parse(text: &str) -> std::result::Result<ParsedView, String> {
     })
 }
 
-/// Descriptions compared without the trailing line feeds the layout adds.
+/// Descriptions compared without the trailing line feeds the layout adds, and with CRLF read as
+/// LF: [`parse`] reads the whole view that way, so a stored description with CRLF line ends
+/// would otherwise always differ from its parsed view and be rewritten by an unrelated edit.
 pub(crate) fn same_description(a: &str, b: &str) -> bool {
-    a.trim_end_matches('\n') == b.trim_end_matches('\n')
+    let norm = |s: &str| s.replace("\r\n", "\n");
+    norm(a).trim_end_matches('\n') == norm(b).trim_end_matches('\n')
 }
 
 type IndexRow = (String, String, String, String, String);
@@ -478,6 +483,18 @@ pub(crate) fn view_path(dir: &Path, id: &str) -> PathBuf {
     dir.join(format!("{id}.md"))
 }
 
+/// Whether a generated view or `INDEX.md` was deleted since the last generation. A long-lived
+/// process (MCP server, TUI) whose `seq` didn't move still regenerates it, as a deleted view is
+/// regenerated (and "delete it to regenerate" is how an unparsable view is fixed).
+fn views_missing(dir: &Path) -> bool {
+    let generated = Generated::load(dir);
+    !dir.join(INDEX_FILE).exists()
+        || generated
+            .views
+            .keys()
+            .any(|id| !view_path(dir, id).exists())
+}
+
 impl Engine {
     /// The views directory of this worktree.
     pub fn views_dir(&self) -> &Path {
@@ -502,7 +519,10 @@ impl Engine {
             ..ViewsReport::default()
         };
         let version = self.index.version()?;
-        if !full && self.views_seq.as_ref() == Some(&(version.epoch.clone(), version.seq)) {
+        if !full
+            && self.views_seq.as_ref() == Some(&(version.epoch.clone(), version.seq))
+            && !views_missing(&dir)
+        {
             return Ok(report);
         }
         std::fs::create_dir_all(&dir).map_err(|e| io_error("create", &dir, e))?;
@@ -532,6 +552,7 @@ impl Engine {
         };
         let now = self.clock.now_ms();
         let rule = self.lease_rule;
+        let mut pending = Vec::new();
         for id in &ids {
             regenerate_one(
                 &self.index,
@@ -541,8 +562,10 @@ impl Engine {
                 rule,
                 &mut generated,
                 &mut report,
+                &mut pending,
             )?;
         }
+        write_pending(&dir, &mut generated, pending)?;
         if all {
             // Records of tickets that no longer exist.
             let known: std::collections::BTreeSet<String> =
@@ -590,6 +613,18 @@ impl Engine {
     }
 }
 
+/// A rendered view to write once its record is saved ([`write_pending`]).
+pub(crate) struct PendingView {
+    key: String,
+    path: PathBuf,
+    bytes: Vec<u8>,
+}
+
+/// Renders one ticket's view into `generated` (and `pending`, if its bytes change). The view is
+/// not written yet: [`write_pending`] saves the records first (runtime.md section 15,
+/// atomicity), so a failure or crash between the two never leaves a view that matches neither
+/// recorded hash, which the next operation would ingest as a hand edit.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn regenerate_one(
     index: &Index,
     dir: &Path,
@@ -598,6 +633,7 @@ pub(crate) fn regenerate_one(
     rule: matyan_index::LeaseRule,
     generated: &mut Generated,
     report: &mut ViewsReport,
+    pending: &mut Vec<PendingView>,
 ) -> Result<()> {
     let key = id.to_string();
     let path = view_path(dir, &key);
@@ -628,17 +664,43 @@ pub(crate) fn regenerate_one(
     let rendered = render(&state, until, active);
     let mut rec = rendered.record;
     if existing.as_deref() != Some(&rendered.bytes[..]) {
-        write_view_file(&path, &rendered.bytes)?;
+        // Until the view is replaced, the file on disk is the previous generation.
+        rec.prev = existing_hash.or_else(|| record.map(|r| r.hash));
         report.written += 1;
-        rec.prev = record.map(|r| r.hash);
+        pending.push(PendingView {
+            key: key.clone(),
+            path,
+            bytes: rendered.bytes,
+        });
     } else {
         rec.prev = record.and_then(|r| r.prev);
-    }
-    if let Some((size, mtime)) = stat(&path) {
-        rec.size = size;
-        rec.mtime_ns = mtime;
+        if let Some((size, mtime)) = stat(&path) {
+            rec.size = size;
+            rec.mtime_ns = mtime;
+        }
     }
     generated.views.insert(key, rec);
+    Ok(())
+}
+
+/// Saves the records (each with the new hash and the one on disk), then writes the pending
+/// views and records their size and mtime in `generated`; the caller saves it again.
+pub(crate) fn write_pending(
+    dir: &Path,
+    generated: &mut Generated,
+    pending: Vec<PendingView>,
+) -> Result<()> {
+    if pending.is_empty() {
+        return Ok(());
+    }
+    generated.save(dir)?;
+    for p in pending {
+        write_view_file(&p.path, &p.bytes)?;
+        if let (Some(r), Some((size, mtime))) = (generated.views.get_mut(&p.key), stat(&p.path)) {
+            r.size = size;
+            r.mtime_ns = mtime;
+        }
+    }
     Ok(())
 }
 
@@ -669,5 +731,25 @@ mod tests {
             .collect();
         assert_eq!(parse_list(&list(&items)).unwrap(), items);
         assert_eq!(parse_list("[]").unwrap(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_crlf_description_reads_back_as_the_same() {
+        let stored = "line one\r\nline two\r\n";
+        let mut state = TicketState::new(TicketId::parse("mt-7f3k9").unwrap());
+        state.description.text = stored.to_string();
+        let r = render(&state, None, false);
+        let parsed = parse(&String::from_utf8(r.bytes).unwrap()).unwrap();
+        assert!(same_description(&parsed.values.description, stored));
+        assert!(!same_description("line one\nline 2\n", stored));
+    }
+
+    #[test]
+    fn a_view_saved_with_a_byte_order_mark_parses() {
+        let mut state = TicketState::new(TicketId::parse("mt-7f3k9").unwrap());
+        state.description.text = "Body\n".into();
+        let text = String::from_utf8(render(&state, None, false).bytes).unwrap();
+        let plain = parse(&text).unwrap();
+        assert_eq!(parse(&format!("\u{feff}{text}")).unwrap(), plain);
     }
 }
