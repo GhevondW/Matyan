@@ -91,6 +91,19 @@ pub(crate) fn tree_prefix_of(path: &str) -> String {
         .join("/")
 }
 
+/// Whether the project-directory part of an op path (the `dir` of [`split_op_path`]) is one
+/// that may be joined onto the data dir: the root, or segments that are not empty and don't
+/// start with `.`. A crafted tree can hold `..` entries (git accepts them unless fsck is on),
+/// and joining one would write outside the data dir; readers and P-commit ignore dot
+/// segments, so no valid data uses them.
+pub(crate) fn safe_project_dir(dir: &str) -> bool {
+    dir.is_empty() || dir.split('/').all(|s| !s.is_empty() && !s.starts_with('.'))
+}
+
+/// The detail of a `bad_path` refusal by [`safe_project_dir`].
+pub(crate) const UNSAFE_DIR_DETAIL: &str =
+    "the project directory has an empty segment, or one starting with `.` (such as `..`)";
+
 impl GitBackend {
     /// Branch mode, runtime.md section 3 step 4: `git rev-parse` must succeed in the manifest's
     /// directory.
@@ -143,6 +156,16 @@ impl GitBackend {
         url: &str,
         path: &str,
     ) -> Result<GitBackend> {
+        let tree_prefix = tree_prefix_of(path);
+        if tree_prefix.split('/').any(|s| s == "ops") {
+            // An op path is any path with an `ops` segment (runtime.md section 9.3): the
+            // project's `.gitattributes` would be an invalid op file, and its change files
+            // would be split at the wrong `ops`, so they would never be committed.
+            return Err(Error::arg(format!(
+                "repo:{url}#{path}: the project path has an `ops` segment, which the data repo \
+                 reserves for change files; choose another directory name"
+            )));
+        }
         let git = build_git(exe, env).map_err(git_error)?;
         let git_dir = locs
             .git_dir
@@ -156,7 +179,7 @@ impl GitBackend {
             remote: Some("origin".into()),
             remote_ambiguous: false,
             url: Some(url.to_string()),
-            tree_prefix: tree_prefix_of(path),
+            tree_prefix,
             status_cache: None,
             work_dir: None,
         })
@@ -415,6 +438,14 @@ impl GitBackend {
             let Some((dir, rel)) = split_op_path(&add.path) else {
                 continue;
             };
+            if !safe_project_dir(dir) {
+                bad.push(BadFile {
+                    path: add.path.clone(),
+                    reason: "bad_path".into(),
+                    detail: UNSAFE_DIR_DETAIL.into(),
+                });
+                continue;
+            }
             let project_dir = fsutil::join_rel(&locs.data_dir, dir);
             match check_change_bytes(rel, blob.data) {
                 Err(f) => bad.push(BadFile {

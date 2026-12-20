@@ -3,9 +3,10 @@
 //! (`matyan config --machine`).
 
 use std::path::PathBuf;
+use std::time::Duration;
 
 use matyan_store::config::GlobalConfig;
-use matyan_store::{Env, TrustStore};
+use matyan_store::{Env, Lock, LockOptions, TrustStore};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -198,6 +199,13 @@ pub fn machine_config_list(env: &Env) -> Result<Vec<(String, Value)>> {
 pub fn machine_config_set(env: &Env, key: &str, value: &Value) -> Result<()> {
     check_machine_key(key)?;
     let home = env.matyan_home()?;
+    // Read, change and save under `config.lock`, as the store's own writer does: without it
+    // two writers lose each other's change, and `write_atomic` may remove the other's temp
+    // file.
+    let _lock = Lock::acquire(
+        &home.join("config.lock"),
+        &LockOptions::with_timeout(Duration::from_secs(10)),
+    )?;
     let config = GlobalConfig::load(&home)?;
     let mut table = config.table().clone();
     let (section, k) = match key.split_once('.') {

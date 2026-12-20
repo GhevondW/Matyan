@@ -83,19 +83,23 @@ impl Engine {
     pub fn doctor(&mut self, opts: DoctorOptions) -> Result<DoctorReport> {
         let mut fixed = Vec::new();
         let mut quarantined = Vec::new();
+        // `--fix` first: it restores missing and invalid pending files from the index's copies
+        // of their bytes, which a rebuild would drop.
+        if opts.fix {
+            fixed.extend(self.fix_git()?);
+            fixed.extend(self.with_write_lock(|e| e.fix_locked())?);
+        }
         if opts.rebuild {
             let r = self.with_write_lock(|e| e.rebuild_locked(true));
             match r {
                 Ok(()) => fixed.push("index rebuilt from the change files".to_string()),
-                Err(e) if e.code == crate::ErrorCode::InvalidData => {
-                    fixed.push("index rebuilt; invalid files remain (see ops)".to_string())
-                }
+                Err(e) if e.code == crate::ErrorCode::InvalidData => fixed.push(
+                    "index not rebuilt: invalid files remain (see ops); repair them with --fix \
+                     or --quarantine, then rebuild"
+                        .to_string(),
+                ),
                 Err(e) => return Err(e),
             }
-        }
-        if opts.fix {
-            fixed.extend(self.fix_git()?);
-            fixed.extend(self.with_write_lock(|e| e.fix_locked())?);
         }
         if opts.quarantine {
             quarantined = self.with_write_lock(|e| e.quarantine_locked())?;
@@ -147,6 +151,7 @@ impl Engine {
             .collect();
         let mut missing: Vec<&String> = known.iter().filter(|p| !on_disk.contains(*p)).collect();
         missing.sort();
+        let lost_files = !missing.is_empty() || !scan.invalid.is_empty();
         for p in &missing {
             details.push(format!(
                 "{p}: missing: the file was deleted (`--fix` restores it)"
@@ -207,7 +212,14 @@ impl Engine {
                 "schema {}, fold {}, {count} changes ingested for {n_files} valid files, seq {}",
                 meta.schema_version, meta.fold_version, meta.seq
             ),
-            if level == Level::Fail {
+            if level == Level::Fail && lost_files {
+                // A rebuild would drop the index's copies of the missing or invalid files.
+                vec![
+                    "run `matyan doctor --fix` first (see ops), then `matyan doctor --rebuild` \
+                     if the counts still differ"
+                        .into(),
+                ]
+            } else if level == Level::Fail {
                 vec!["run `matyan doctor --rebuild`".into()]
             } else {
                 Vec::new()
