@@ -56,11 +56,9 @@ async fn a_lost_claim_is_reported_when_the_next_call_writes_to_the_ticket() {
         )
     );
 
-    // The other lease runs out; the next call updates that ticket.
+    // The other lease runs out and nobody else claims it: the next call says so.
     p.clock.advance(10 * 60_000);
-    let (text, err) = c
-        .call("update", json!({"id": expired, "priority": 1}))
-        .await;
+    let (text, err) = c.call("get", json!({"id": expired})).await;
     assert!(!err, "{text}");
     let first = text.lines().next().unwrap();
     assert!(
@@ -68,6 +66,18 @@ async fn a_lost_claim_is_reported_when_the_next_call_writes_to_the_ticket() {
             "! lease_expired {expired}: your claim ran out at "
         )),
         "{text}"
+    );
+    // A write to it renews the claim, since this session is still the fold's holder
+    // (mcp.md 3.4), and says nothing more.
+    let (text, err) = c
+        .call("update", json!({"id": expired, "priority": 1}))
+        .await;
+    assert!(!err, "{text}");
+    assert!(!text.starts_with('!'), "{text}");
+    let (text, _) = c.call("get", json!({"id": expired})).await;
+    assert!(
+        text.contains("[held:me"),
+        "the write renewed the claim: {text}"
     );
     // Each is reported once.
     let (text, _) = c.call("search", json!({})).await;

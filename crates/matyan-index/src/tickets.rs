@@ -6,8 +6,7 @@ use matyan_core::canonical;
 use matyan_core::query::ask_order;
 use matyan_core::state::{Answer, Candidate, FieldValue};
 use matyan_core::{
-    Ask, ChangeRecord, Conflict, ConflictKind, OpId, ProjectState, ReplicaId, TicketId,
-    TicketState,
+    Ask, ChangeRecord, Conflict, ConflictKind, OpId, ProjectState, ReplicaId, TicketId, TicketState,
 };
 use rusqlite::{OptionalExtension, Row, params};
 use serde_json::Value;

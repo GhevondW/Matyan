@@ -337,8 +337,9 @@ fn an_agent_is_not_told_to_trust_the_project_itself() {
     let o = m.agent(AGENT, "s1", &["trust"]);
     assert_eq!(o.code, 4, "{}", o.stdout);
     assert!(
-        o.stdout
-            .contains("error E_HUMAN_ONLY: trusting a project is the human's decision; ask the human"),
+        o.stdout.contains(
+            "error E_HUMAN_ONLY: trusting a project is the human's decision; ask the human"
+        ),
         "{}",
         o.stdout
     );
@@ -363,7 +364,11 @@ fn an_agent_cannot_trust_a_project_even_with_yes() {
     assert_eq!(o.code, 4, "{}", o.stdout);
     assert!(o.stdout.contains("E_HUMAN_ONLY"), "{}", o.stdout);
     let listed = m.json(&["trust", "--list"]);
-    assert_eq!(listed["entries"].as_array().map(Vec::len), Some(0), "{listed}");
+    assert_eq!(
+        listed["entries"].as_array().map(Vec::len),
+        Some(0),
+        "{listed}"
+    );
     assert_eq!(m.agent(AGENT, "s1", &["trust", "--list"]).code, 0);
     // The human trusts; then the agent may revoke (it only takes trust away).
     m.ok(&["trust", "--yes"]);
