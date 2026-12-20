@@ -2,7 +2,7 @@
 
 mod common;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use common::*;
 use matyan_core::validate::{decode_change_file, encode_valid};
@@ -392,4 +392,59 @@ fn file_bookkeeping() {
     assert_eq!(index.rejected().unwrap(), vec![r]);
     index.replace_rejected(&[]).unwrap();
     assert!(index.rejected().unwrap().is_empty());
+}
+
+#[test]
+fn known_paths_in_returns_only_the_paths_under_the_given_directories() {
+    let (_dir, index) = open_temp();
+    let a = change("rep1", hlc(1, 0), &[], vec![create("mt-aaaa")]);
+    let b = change("rep1", hlc(2, 0), &[], vec![create("mt-bbbb")]);
+    let c = change("rep1", hlc(3, 0), &[], vec![create("mt-cccc")]);
+    let d = change("rep1", hlc(4, 0), &[], vec![create("mt-dddd")]);
+    let e = change("rep1", hlc(5, 0), &[], vec![create("mt-eeee")]);
+    let paths = [
+        "ops/2026-11/a.json",
+        "ops/2026-12/b.json",
+        "ops/2026-12/sub/c.json",
+        // Shares the prefix `ops/2026-1` without being under `ops/2026-12/`.
+        "ops/2026-120/d.json",
+        "ops/2026-12.json",
+    ];
+    let records = [a, b, c, d, e];
+    let items: Vec<IngestItem> = records
+        .iter()
+        .zip(paths)
+        .map(|(r, p)| IngestItem::new(r.clone()).with_path(p))
+        .collect();
+    index.ingest(&items, 1).unwrap();
+
+    let set = |ps: &[&str]| ps.iter().map(|p| p.to_string()).collect::<HashSet<_>>();
+    assert_eq!(
+        index.known_paths_in(["ops/2026-12"]).unwrap(),
+        set(&["ops/2026-12/b.json", "ops/2026-12/sub/c.json"])
+    );
+    assert_eq!(
+        index
+            .known_paths_in(["ops/2026-11/", "ops/2026-12"])
+            .unwrap(),
+        set(&[
+            "ops/2026-11/a.json",
+            "ops/2026-12/b.json",
+            "ops/2026-12/sub/c.json"
+        ])
+    );
+    assert!(index.known_paths_in(["ops/2025-01"]).unwrap().is_empty());
+    assert!(index.known_paths_in(Vec::<&str>::new()).unwrap().is_empty());
+    // Every directory together gives what `known_paths` gives.
+    assert_eq!(
+        index
+            .known_paths_in(["ops/2026-11", "ops/2026-12", "ops/2026-120"])
+            .unwrap(),
+        index
+            .known_paths()
+            .unwrap()
+            .into_iter()
+            .filter(|p| p != "ops/2026-12.json")
+            .collect()
+    );
 }

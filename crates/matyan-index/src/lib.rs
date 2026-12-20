@@ -67,7 +67,8 @@
 //!   [`Index::notes`], [`Index::status_counts`], [`Index::dependents`], [`Index::dep_edges`].
 //! - Raw changes: [`Index::changes_for_ticket`] and [`Index::project_changes`] in the total
 //!   order of format.md section 6, [`Index::max_hlc`], [`Index::seen_vector`] (the bounded rule
-//!   of format.md section 6), [`Index::known_change_ids`], [`Index::known_paths`].
+//!   of format.md section 6), [`Index::known_change_ids`], [`Index::known_paths`],
+//!   [`Index::known_paths_in`].
 //! - Refresh bookkeeping: [`Index::dirs`], [`Index::rejected`], [`Index::pending_count`],
 //!   [`Index::change_files`], [`Index::set_committed`].
 //!

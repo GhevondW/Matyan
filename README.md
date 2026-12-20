@@ -103,6 +103,7 @@ The SQLite index, the generated views (`.matyan/views/` in each work tree) and t
 cargo test --workspace                                      # every test
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
+cargo bench -p matyan-engine --bench costs                  # the costs of runtime.md section 6, measured
 python3 -I tools/refimpl/vectors.py verify                  # golden test vectors, Python reference model
 demo/m3.sh                                                  # a checkpoint demo (demo/README.md)
 ```

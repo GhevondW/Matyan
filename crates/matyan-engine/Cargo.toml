@@ -20,5 +20,10 @@ getrandom.workspace = true
 [dev-dependencies]
 tempfile.workspace = true
 
+# The runtime.md section 6 costs, measured: `cargo bench -p matyan-engine --bench costs`.
+[[bench]]
+name = "costs"
+harness = false
+
 [lints]
 workspace = true

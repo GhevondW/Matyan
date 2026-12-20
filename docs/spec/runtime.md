@@ -137,16 +137,21 @@ A read never takes the write lock unless the directory holds something new.
 
 A file modified in place keeps its directory's mtime, so a refresh doesn't see it. Sync catches it with a stat sweep (step S2), and `matyan doctor` and index rebuilds verify every byte. Until then the index keeps serving the original bytes, which are also the bytes in git.
 
-**Costs** (estimates for an SSD with a warm cache; M1 benchmarks replace them):
+**Costs**, measured on 2026-12-20 with `cargo bench -p matyan-engine --bench costs` on an Apple M4, macOS 26.6.2, internal SSD (APFS), warm cache. `crates/matyan-engine/benches/costs.rs` describes the generated data: one ticket per 10 changes, four replicas, a year of changes in 13 month directories, one view per ticket. A figure is the median of 201 runs (refresh), 101 (view check), 31 (the other rows) or 5 and 3 (rebuilds), and the middle one of three bench runs: the machine was shared with other work, and single bench runs at 100k changes differed by up to 50% (three times for the write with views).
 
 | Operation | 10k changes | 100k changes |
 |---|---|---|
-| Refresh, nothing new (about 13 stats per year of data, plus one query) | < 1 ms | < 1 ms |
-| Full listing (safety net) | ~3 ms | ~30 ms |
-| Ingesting one change and refolding its ticket | ~1 ms | ~1 ms |
-| Write path (two fsyncs dominate; `F_FULLFSYNC` on macOS) | 5–20 ms | 5–20 ms |
-| View hand-edit check, 1k views (stat only) | ~2 ms | ~2 ms |
-| Full rebuild (read, validate, fold) | ~1 s | ~10 s |
+| Refresh, nothing new (a listing of `ops/` and a stat of each month directory, plus a few small queries) | 0.05 ms | 0.04 ms |
+| Full listing (safety net); listing the directories is most of it | 8.4 ms | 132 ms |
+| Ingesting one change and refolding its ticket: a refresh that finds one new file, which lists its month directory twice | 2.3 ms | 14 ms |
+| — of which the index transaction (insert the change, refold its ticket) | 0.9 ms | 2.0 ms |
+| Write path (`comment`, views off, writes back to back) | 19 ms | 123 ms |
+| — of which the atomic file write (two fsyncs; `F_FULLFSYNC` on macOS) | 7.7 ms | 8.4 ms |
+| Reading one ticket (`get`, views off); it loads every ticket's state, and so does the response of a write | 9.0 ms | 96 ms |
+| Write path with views (also the ticket's view, `INDEX.md` and `.generated.json`) | 30 ms | 264 ms |
+| View hand-edit check (stat only), one view per ticket | 2.5 ms (1k views) | 34 ms (10k views) |
+| Full rebuild (open with no index: read, validate, fold) | 0.52 s | 9.9 s |
+| — of which reading and validating every file | 0.20 s | 5.8 s |
 
 ## 7. The SQLite index
 

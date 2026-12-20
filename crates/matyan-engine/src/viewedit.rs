@@ -81,6 +81,14 @@ fn opt_str(v: &Option<String>) -> String {
 }
 
 impl Engine {
+    /// Only the hand-edit check of this worktree's views (runtime.md section 15), which every
+    /// operation already runs as step 2 of its flow. It exists so `benches/costs.rs` can time
+    /// the check alone; clients don't need it.
+    #[doc(hidden)]
+    pub fn check_view_edits(&mut self) {
+        self.ingest_view_edits();
+    }
+
     /// Step 2 of the per-operation flow. Problems become warnings and reports, never errors.
     pub(crate) fn ingest_view_edits(&mut self) {
         if let Err(e) = self.ingest_view_edits_inner() {
