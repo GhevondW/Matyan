@@ -104,7 +104,9 @@ pub struct ViewsReport {
     pub skipped: Vec<String>,
 }
 
-/// A temp file, then a rename. Views are disposable, so there is no fsync.
+/// A temp file, then a rename. Views are disposable, so there is no fsync. If the write or the
+/// rename fails (on Windows, for example, while another program has the view open without
+/// `FILE_SHARE_DELETE`), the temp file is removed again.
 pub(crate) fn write_view_file(path: &Path, bytes: &[u8]) -> Result<()> {
     let dir = path.parent().unwrap_or(Path::new("."));
     let name = path
@@ -113,9 +115,14 @@ pub(crate) fn write_view_file(path: &Path, bytes: &[u8]) -> Result<()> {
         .unwrap_or_default();
     let tmp = dir.join(format!(".{name}.tmp"));
     let mut f = std::fs::File::create(&tmp).map_err(|e| io_error("create", &tmp, e))?;
-    f.write_all(bytes).map_err(|e| io_error("write", &tmp, e))?;
+    let written = f.write_all(bytes).map_err(|e| io_error("write", &tmp, e));
     drop(f);
-    std::fs::rename(&tmp, path).map_err(|e| io_error("rename", path, e))
+    let result =
+        written.and_then(|()| std::fs::rename(&tmp, path).map_err(|e| io_error("rename", path, e)));
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result
 }
 
 /// Size and mtime (ns) of a file.
