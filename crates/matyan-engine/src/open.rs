@@ -713,12 +713,30 @@ impl Engine {
     }
 
     /// Rebuilds the index from every change file, under the write lock (runtime.md section 7).
-    /// With invalid files, the valid ones are still ingested and the project is blocked.
+    ///
+    /// With invalid files and a working index, the rebuild is rolled back (runtime.md section
+    /// 7): the index keeps its copies of the bytes, from which `doctor --fix` rewrites pending
+    /// files, and the project is blocked. An index that can't be used anyway (missing, older
+    /// schema, corrupt) is rebuilt from the valid files, and the project is blocked.
     pub(crate) fn rebuild_locked(&mut self, rebind: bool) -> Result<()> {
         if !self.locs.ops_dir().exists() {
-            self.locs.prepare_data_dir()?;
+            // A missing data dir: restore it from git and from the index's copies first, or
+            // the rebuild would drop every pending change (runtime.md section 17).
+            if self.restore_data_dir().is_err() {
+                self.locs.prepare_data_dir()?;
+            }
         }
         let scan = matyan_store::validate_all(&self.locs.project_dir)?;
+        if !scan.invalid.is_empty() && matches!(self.index.status(), Ok(IndexStatus::Ready)) {
+            let rejected: Vec<matyan_index::Rejected> = scan
+                .invalid
+                .iter()
+                .map(|f| crate::refresh::rejected_row(&crate::error::bad_file(f)))
+                .collect();
+            self.index.replace_rejected(&rejected)?;
+            self.blocked = scan.invalid.iter().map(crate::error::bad_file).collect();
+            return Err(Error::invalid_data(self.blocked.clone()));
+        }
         let now = self.clock.now_ms();
         let items = crate::refresh::ingest_items(&self.locs, &scan.changes);
         let committed = self.committed_paths()?;

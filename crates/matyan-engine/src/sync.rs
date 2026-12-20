@@ -40,7 +40,8 @@ use crate::compact::View;
 use crate::dto::ConflictDto;
 use crate::error::{BadFile, Error, ErrorCode, Result};
 use crate::gitmode::{
-    GitBackend, git_error, read_materialized, tree_prefix_of, write_materialized,
+    GitBackend, UNSAFE_DIR_DETAIL, git_error, read_materialized, safe_project_dir, tree_prefix_of,
+    write_materialized,
 };
 use crate::open::Engine;
 use crate::read::ConflictFilter;
@@ -543,6 +544,8 @@ impl Engine {
         opts: &SyncOptions,
         progress: &dyn Fn(&str),
     ) -> Result<SyncReport> {
+        // Sync is a write tool in every mode, dir mode included (mcp.md section 3.2).
+        self.require_trusted()?;
         if self.git.is_none() {
             return self.op(|e| {
                 Ok(SyncReport {
@@ -552,7 +555,6 @@ impl Engine {
                 })
             });
         }
-        self.require_trusted()?;
         let lock = self.acquire_sync_lock()?;
         let out = self.op(|e| e.sync_run(opts, progress));
         drop(lock);
@@ -596,6 +598,11 @@ impl Engine {
             Ok(()) => Ok(report),
             Err(mut e) => {
                 if matches!(e.code, ErrorCode::Sync | ErrorCode::RemoteInvalid) {
+                    // A failure that set no status of its own (the branch moved during the
+                    // merge) is `error`, never `ok` (runtime.md section 10).
+                    if !report.status.is_failure() {
+                        report.status = SyncStatus::Error;
+                    }
                     e.sync = Some(Box::new(report));
                 }
                 Err(e)
@@ -850,9 +857,25 @@ impl Engine {
         if bad.is_empty() {
             Ok(())
         } else {
-            self.blocked = bad.clone();
+            self.block_known_files(&bad)?;
             Err(Error::invalid_data(bad))
         }
+    }
+
+    /// Blocks the project on bad files of this project that the index knows (changed in place),
+    /// in `rejected` next to the rows already there, so every command fails with
+    /// `E_INVALID_DATA` until they are repaired (runtime.md section 17; format.md section 10).
+    /// A refresh skips the names it knows; such a row makes it read the file again.
+    fn block_known_files(&mut self, bad: &[BadFile]) -> Result<()> {
+        let mut rows = self.index.rejected()?;
+        for b in bad {
+            if !rows.iter().any(|r| r.path == b.path) {
+                rows.push(crate::refresh::rejected_row(b));
+            }
+        }
+        self.index.replace_rejected(&rows)?;
+        self.blocked = bad.to_vec();
+        Ok(())
     }
 
     /// P-commit (runtime.md section 9.4) under `write.lock`: commits every pending op file of
@@ -902,6 +925,9 @@ impl Engine {
                 }
             }
             if !bad.is_empty() {
+                // The refresh just before ingested or rejected every new file, so these are
+                // known pending files changed in place.
+                self.block_known_files(&bad)?;
                 return Err(Error::invalid_data(bad));
             }
             if !skipped.is_empty() {
@@ -1228,9 +1254,17 @@ impl Engine {
         let ids: Vec<ObjectId> = changes.additions.iter().map(|a| a.blob.clone()).collect();
         for (blob, add) in repo.blobs(&ids).zip(&changes.additions) {
             let blob = blob.map_err(git_error)?;
-            let Some((_, rel)) = split_op_path(&add.path) else {
+            let Some((dir, rel)) = split_op_path(&add.path) else {
                 continue;
             };
+            if !safe_project_dir(dir) {
+                rejected.push(RejectedPath {
+                    path: add.path.clone(),
+                    reason: "bad_path".into(),
+                    detail: UNSAFE_DIR_DETAIL.into(),
+                });
+                continue;
+            }
             let version = serde_json::from_slice::<serde_json::Value>(&blob.data)
                 .ok()
                 .and_then(|v| v.get("v").cloned());

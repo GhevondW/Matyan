@@ -172,7 +172,7 @@ impl Engine {
             return Ok(report);
         }
 
-        let out = self.with_write_lock(|e| e.ingest_locked(&plan, report))?;
+        let out = self.with_write_lock(|e| e.ingest_locked(full, report))?;
         Ok(out)
     }
 
@@ -258,11 +258,13 @@ impl Engine {
         Ok(())
     }
 
-    /// Step 4 and 5 under `write.lock`.
-    fn ingest_locked(&mut self, _plan: &Plan, mut report: RefreshReport) -> Result<RefreshReport> {
+    /// Step 4 and 5 under `write.lock`. `full` is the caller's: a full listing (the safety net
+    /// of step 6, `refresh_full`) must list every directory again here too, or a file it found
+    /// in a directory whose mtime didn't change is never ingested.
+    fn ingest_locked(&mut self, full: bool, mut report: RefreshReport) -> Result<RefreshReport> {
         // List again under the lock: the plan may be out of date.
         let rejected = self.index.rejected()?;
-        let plan = self.plan_listing(false, &rejected)?;
+        let plan = self.plan_listing(full, &rejected)?;
         let months: Vec<&str> = plan.months.keys().map(String::as_str).collect();
         let listing = list_ops_months(&self.locs.project_dir, &months)?;
         let known = self.known_paths_in(&plan)?;
@@ -285,12 +287,33 @@ impl Engine {
                 });
             }
         }
-        // Rejected rows in directories not listed now stay as they were.
+        // Rejected rows in directories not listed now stay as they were. A row outside any
+        // month directory (a stray file such as `ops/x.json`, which only a rebuild finds) is
+        // never listed, so it stays only while its file is there.
         for r in &rejected {
-            let covered = month_of(&r.path).is_some_and(|m| {
+            let month = month_of(&r.path);
+            let covered = month.is_some_and(|m| {
                 plan.months.contains_key(m) || plan.vanished.contains(&dir_key(m))
             });
-            if !covered && !bad.iter().any(|b| b.path == r.path) {
+            if covered
+                && known.contains(&r.path)
+                && listed.contains(&r.path)
+                && !bad.iter().any(|b| b.path == r.path)
+            {
+                // A known file that the sync's stat sweep, P-commit or a rebuild found changed
+                // in place: the listing skips known names, so read it again. It stays blocked
+                // until it is repaired (runtime.md section 17).
+                match changes::read_change(&self.locs.project_dir, &r.path) {
+                    Ok(Ok(_)) => {}
+                    Ok(Err(f)) => bad.push(crate::error::bad_file(&f)),
+                    Err(_) => bad.push(bad_from_row(r)),
+                }
+                continue;
+            }
+            let gone = month.is_none()
+                && std::fs::symlink_metadata(fsutil::join_rel(&self.locs.project_dir, &r.path))
+                    .is_err();
+            if !covered && !gone && !bad.iter().any(|b| b.path == r.path) {
                 bad.push(bad_from_row(r));
             }
         }
@@ -343,7 +366,7 @@ impl Engine {
 
     /// The data dir is gone (runtime.md section 17): recreate it, restore branch files from
     /// git and pending files from the index's copy of their bytes.
-    fn restore_data_dir(&mut self) -> Result<()> {
+    pub(crate) fn restore_data_dir(&mut self) -> Result<()> {
         if self.locs.ops_dir().exists() {
             return Ok(());
         }

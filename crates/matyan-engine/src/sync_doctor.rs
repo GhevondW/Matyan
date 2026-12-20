@@ -12,7 +12,7 @@ use matyan_store::{Lock, fsutil};
 
 use crate::doctor::{Check, Level};
 use crate::error::Result;
-use crate::gitmode::{git_error, read_materialized};
+use crate::gitmode::{UNSAFE_DIR_DETAIL, git_error, read_materialized, safe_project_dir};
 use crate::open::Engine;
 use crate::sync::LastFetch;
 
@@ -237,6 +237,13 @@ impl Engine {
             let Some((dir, rel)) = split_op_path(&path) else {
                 continue;
             };
+            if !safe_project_dir(dir) {
+                fixed.push(format!(
+                    "{path}: not restored, {}; fix the data branch",
+                    UNSAFE_DIR_DETAIL
+                ));
+                continue;
+            }
             let bytes = repo.read_blob(id).map_err(git_error)?;
             if check_change_bytes(rel, bytes.clone()).is_err() {
                 fixed.push(format!(
