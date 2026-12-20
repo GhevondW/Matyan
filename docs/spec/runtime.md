@@ -39,7 +39,7 @@ Nothing in this section is ever committed. **Terms:** the *data dir* holds the p
 `<G>` is `git rev-parse --path-format=absolute --git-common-dir`, run in the manifest's directory. `<h>` is the first 12 hex characters of SHA-256 over the URL exactly as written in the manifest, so two spellings of one URL get two clones; that works, but costs space. In repo mode one data dir and one lock dir serve every project of that data repo on this machine.
 
 - **Lock dir:** `write.lock`, `sync.lock`, and their `*.owner` records (section 8); `data.index`, the private git index (section 9.4); `materialized`, the commit whose files are in the data dir; `last_fetch` (section 11).
-- **State dir:** `index.sqlite` with its `-wal` and `-shm` files (section 7); `replica.json` (section 4); `sessions/<first 12 hex of SHA-256 of the actor ID>.json` for CLI agents with `MATYAN_SESSION`: the session's delivered notices, touched tickets, asks, description bases and model (cli.md section 7), written atomically (one session per process) and deleted after 30 days unused.
+- **State dir:** `index.sqlite` with its `-wal` and `-shm` files (section 7); `replica.json` (section 4); `link-scan.json`, the last commit each code work tree's `link scan` stopped at, keyed by the work tree's canonical path (cli.md section 6.23; `--rev` and `--dry-run` don't update it); `sessions/<first 12 hex of SHA-256 of the actor ID>.json` for CLI agents with `MATYAN_SESSION`: the session's delivered notices, touched tickets, asks, description bases and model (cli.md section 7), written atomically (one session per process) and deleted after 30 days unused.
 - **Per worktree:** `<manifest dir>/.matyan/` holds `.gitignore` containing `*`, `views/` and `views.lock` (section 15).
 - **Global** `$MATYAN_HOME`, by default `~/.matyan` (`%USERPROFILE%\.matyan` on Windows): `config.toml`, `trusted.toml` (section 13), `repos/`, `logs/`.
 
@@ -184,7 +184,7 @@ The rebuild runs under `write.lock` in one transaction: drop and create all tabl
 
 | Lock | Location | Held during | Wait |
 |---|---|---|---|
-| `sync.lock` | lock dir | one whole sync (section 10) | until the running sync ends; every git command in it has a timeout, so the wait is bounded |
+| `sync.lock` | lock dir | one whole sync (section 10) | until the running sync ends, at most `[lock] timeout_s` + 2 × `[sync] timeout_s` × (`push_retries` + 1), then `E_LOCKED` |
 | `views.lock` | `<manifest dir>/.matyan/` | ingesting hand edits and regenerating views in one worktree | try once; if busy, skip, because another process is doing it |
 | `write.lock` | lock dir | the write path steps 3–9; refresh with ingest; the commit and merge steps of sync (S2, S4); rebuilds; repairs | `[lock] timeout_s` (default 30 s), then `E_LOCKED` |
 
@@ -269,7 +269,7 @@ An **op path** is any path in the data branch with a directory segment equal to 
 1. `old` = `git rev-parse -q --verify B`; absent in repo mode before the first commit.
 2. If `materialized` ≠ `old`, run P-reconcile first.
 3. `GIT_INDEX_FILE=X git read-tree <old>`, or `git read-tree --empty` if there is no `old`.
-4. `tracked` = `GIT_INDEX_FILE=X git ls-files -z`. The files are every regular file at an op path in the data dir whose name doesn't start with `.`. `pending` = files − tracked. This covers every project in a repo-mode data dir.
+4. `tracked` = `GIT_INDEX_FILE=X git ls-files -z`. The files are every regular file at an op path in the data dir with no path segment starting with `.`. `pending` = files − tracked. This covers every project in a repo-mode data dir.
 5. Validate every pending file in full. If one belongs to the project being synced, abort with `E_INVALID_DATA`. If one belongs to another project of the same data dir, leave it out and report it.
 6. If nothing is pending, stop. Otherwise get the blob IDs from `git hash-object -w --no-filters --stdin-paths` (absolute paths, one per line).
 7. `GIT_INDEX_FILE=X git update-index -z --add --index-info`, fed records `100644 SP <blob> TAB <path> NUL`.
@@ -309,20 +309,23 @@ An **op path** is any path in the data branch with a directory segment equal to 
 
 ## 10. Sync
 
-Git modes run steps S0–S6 (D20). A sync is per data dir; in repo mode it covers every project in that data repo.
+Git modes run steps S0–S6 (D20). A sync is per data dir; in repo mode it covers every project in that data repo. In repo mode, S2 and S4 also update the indexes of the other projects of the data repo that this machine has opened: their newly committed changes get `committed = 1`, and their incoming files are ingested with `committed = 1`.
 
-- **S0.** Take `sync.lock`. Check the git version. Resolve the remote `r` and the branch `b`. In branch mode, read `git worktree list --porcelain`. If any worktree has `branch refs/heads/<b>`, fail: `the data branch <b> is checked out at <path>; switch that worktree to another branch`.
+- **S0.** Take `sync.lock` (section 8). Check the git version. Resolve the remote `r` and the branch `b`.
+  - In branch mode, read `git worktree list --porcelain`. If any worktree has `branch refs/heads/<b>`, fail with `E_SYNC`: `the data branch <b> is checked out at <path>; switch that worktree to another branch`. With several remotes and none chosen (section 9.2), add the warning `remote_ambiguous`.
+  - Under `write.lock`, delete ref lock files of `B` and `refs/remotes/<r>/<b>` older than 60 s (section 16), each with the warning `stale_ref_lock`.
+  - In repo mode, if neither `B` nor `refs/remotes/origin/<b>` exists, ask the remote for its default branch (`git ls-remote --symref origin HEAD`). If it names another branch, point the clone's `HEAD` at it (`git symbolic-ref HEAD refs/heads/<default>`) before fetching, use it as `b`, and add the warning `default_branch` (section 12).
 - **S1.** Ingest hand-edited views (section 15).
 - **S2.** Under `write.lock`:
-  1. Do a stat sweep: compare every file's size and mtime with `changes.size` and `changes.mtime_ns`. A changed committed file blocks the project (R2), and `doctor --fix` rewrites it from git.
+  1. Do a stat sweep: compare every committed file's size and mtime with `changes.size` and `changes.mtime_ns`. For a file that differs, compare its bytes with `changes.bytes`. Equal bytes only update `mtime_ns`. Other bytes fail the sync with `E_INVALID_DATA` (reason `modified`) before anything is committed (R2), and `doctor --fix` rewrites the file from git.
   2. Refresh, then run P-commit (which runs P-reconcile first if needed).
   3. Release the lock.
 - **S3.** Fetch, with no lock held. With no remote, go to S6 (`committed <n> changes; no remote configured`).
   1. Record `R_old` = `git rev-parse -q --verify refs/remotes/<r>/<b>`.
   2. Run `git fetch --quiet --no-tags --no-recurse-submodules --no-write-fetch-head <r> +refs/heads/<b>:refs/remotes/<r>/<b>`.
-     - **On failure:** run `git ls-remote --exit-code --heads <r> refs/heads/<b>`. Exit 2 means the remote has no branch yet; go to S5 with `H2` = tip and no `R`, and the push creates the branch. Otherwise classify git's stderr: `could not read Username`, `terminal prompts disabled`, `Authentication failed`, `Permission denied` or `Host key verification failed` mean `auth`; `Could not resolve host`, `Failed to connect`, `Connection refused`, `timed out` or `Network is unreachable` mean `offline`; anything else is `error`. Then report and stop with `E_SYNC`. The local commit is kept.
+     - **On failure:** run `git ls-remote --exit-code --heads <r> refs/heads/<b>`. Exit 2 means the remote has no branch yet; go to S5 with `H2` = tip and no `R`, and the push creates the branch. Otherwise classify git's stderr: `could not read Username`, `terminal prompts disabled`, `Authentication failed`, `Permission denied` or `Host key verification failed` mean `auth`; `Could not resolve host`, `Failed to connect`, `Connection refused`, `timed out` or `Network is unreachable` mean `offline`; anything else is `error`. Then record `attempt_at` and `error` in `last_fetch` (section 11), report and stop with `E_SYNC`. The local commit is kept.
      - **On success:** write `last_fetch`, and set `R` = the tracking ref. If `R_old` exists and `git merge-base --is-ancestor R_old R` fails, the remote was rewritten: add the warning `remote_rewritten` and continue. The union merge puts back whatever the rewrite dropped.
-- **S4.** Under `write.lock`, run P-merge. If the gate fails, report the rejected files and stop with `E_REMOTE_INVALID` and the `sync_refused` notice; there is no push. Otherwise ingest the incoming files, and record new conflicts (`conflicts.seq` above the sync's starting `seq`) and claim changes (section 14). Run the duplicate-replica check (section 4). Set `H2` = tip, then release the lock.
+- **S4.** Under `write.lock`, run P-merge. If the gate fails, report the rejected files, record them as `refused` in `last_fetch` (section 11), and stop with `E_REMOTE_INVALID` and the `sync_refused` notice; there is no push. Otherwise clear `refused`, ingest the incoming files, and record new conflicts (`conflicts.seq` above the sync's starting `seq`) and claim changes (section 14). Run the duplicate-replica check (section 4). Set `H2` = tip, then release the lock.
 - **S5.** Push, with no lock held, unless `H2` = `R`: `git push --porcelain --no-verify --no-signed <r> <H2>:refs/heads/<b>`. The full ref name is needed; with a bare object ID as the source, git refuses a short destination. Parse the stdout line for `refs/heads/<b>`:
   - **Flag ` ` (fast-forward), `*` (new) or `=` (up to date):** success. Run `git update-ref refs/remotes/<r>/<b> <H2>` yourself, because with a narrow fetch refspec, as in single-branch clones, push doesn't update the tracking ref (lab-verified).
   - **`!` with `[rejected] (fetch first)` or `(non-fast-forward)`:** another machine pushed first. Wait 200 ms × attempt, plus up to 200 ms of random jitter, and go back to S3, at most `push_retries` (5) times. After that: `E_SYNC` (`the remote kept changing; try again`).
@@ -332,20 +335,40 @@ Git modes run steps S0–S6 (D20). A sync is per data dir; in repo mode it cover
 
 Changes written while the sync runs remain pending for the next sync. `sync` with `push: false` stops after S4.
 
-**Dir mode:** S1 and a refresh only; the result is `sync: not available for dir: data`.
+**Dir mode:** S1 and a refresh only; the report has `mode` `dir` and `status` `ok`, and the CLI prints `sync: not available for dir: data`.
 
 **Sync report** (the engine's result; mcp.md section 5.12 and cli.md render it):
 
 | Field | Content |
 |---|---|
 | `status` | `ok`, `committed_only` (no remote), `offline`, `auth`, `rejected` (gate), `push_failed`, `push_refused`, `error` |
-| `committed`, `received`, `pushed` | Change counts. `pushed` = op-path additions in `git diff-tree -r -z --no-renames --diff-filter=A <R> <H2>`. |
-| `received_tickets` | Tickets touched by received changes. |
-| `new_conflicts` | Conflict IDs first found during this sync. |
-| `claims_lost` | Local actors whose claims were overturned (section 14). |
-| `rejected` | `[{path, reason}]` from the gate. |
-| `warnings` | `remote_rewritten`, `clock_skew`, `ignored_paths`, `duplicate_replica`, `pending_during_sync <n>` |
-| `attempts`, `remote`, `branch`, `last_fetch`, `git_stderr` | `git_stderr` is the last 5 lines on failure. |
+| `mode` | `branch`, `repo` or `dir`. |
+| `committed`, `received`, `pushed` | Change counts; in repo mode `committed` and `received` count every project of the data dir. `pushed` = op-path additions in `git diff-tree -r -z --no-renames --diff-filter=A <R> <H2>`. |
+| `commit` | The commit P-commit made, or `null`. |
+| `head` | The tip of `B` after the sync. |
+| `push` | `created`, `fast_forward` or `up_to_date`; `null` when nothing was pushed (no remote, `push: false`, already up to date, or a failure). |
+| `push_requested` | Whether the push step was asked for (`false` with `push: false`). |
+| `received_tickets` | Tickets of this project touched by received changes. |
+| `new_conflicts` | Conflicts first found during this sync, unresolved ones only. |
+| `claims_lost` | `[{ticket, actor, winner}]`: active claims of this machine's actors on tickets touched by received changes, whose holder is now someone else (`winner`) or no one (`null`) (section 14). |
+| `rejected` | `[{path, reason, detail}]` from the gate. |
+| `warnings` | `[{kind, message, paths}]`, kinds below. |
+| `attempts`, `remote`, `branch`, `last_fetch`, `git_stderr` | `attempts` counts fetches (1 plus the push retries). `last_fetch` is the last successful fetch. `git_stderr` is the last 5 lines on failure. |
+
+Warning kinds:
+
+| Kind | When |
+|---|---|
+| `remote_rewritten` | `R_old` is not an ancestor of `R` (S3). |
+| `clock_skew` | Received changes dated more than 10 minutes ahead of this machine's clock; `paths` names them. |
+| `ignored_paths` | Non-op paths came in (P-gate step 5); `paths` lists at most 20, leaving out `.gitattributes`. |
+| `duplicate_replica` | A received change carries this replica's ID (section 4). |
+| `pending_during_sync` | Changes written while the sync ran stay pending; the message starts with `pending_during_sync <n>`. |
+| `remote_ambiguous` | Branch mode with several remotes and none chosen (section 9.2); nothing is fetched or pushed. |
+| `skipped_invalid` | Invalid pending files of other projects of the data dir were not committed (P-commit step 5); `paths` names them. |
+| `default_branch` | Repo mode switched to the remote's default branch (S0). |
+| `stale_ref_lock` | A stale ref lock was deleted (S0). |
+| `tracking_ref` | The push succeeded, but `refs/remotes/<r>/<b>` could not be updated; the next fetch fixes it. |
 
 ## 11. Status
 
@@ -357,7 +380,9 @@ Every value is cheap and can be read without a lock.
 | `unpushed` | Op-path additions in `git --no-optional-locks diff-tree -r -z --no-renames --diff-filter=A <T> <tip>`. With no `T`, every committed change is unpushed. |
 | `incoming` (as of the last fetch) | The same diff in the other direction, `<tip> <T>`. |
 | `ahead` / `behind` | `git rev-list --left-right --count <tip>...<T>` |
-| `last_fetch` | The `last_fetch` file in the lock dir: `{"ok_at":..., "attempt_at":..., "error":null}` |
+| `last_fetch` | The `last_fetch` file in the lock dir (below). |
+
+The `last_fetch` file is `{"ok_at":..., "attempt_at":..., "error":null|{"kind","message"}, "refused": absent|{"commit","remote","branch","at","files":[{"path","reason","detail"}]}}`. `ok_at` is the last successful fetch and `attempt_at` the last attempt, both RFC 3339 UTC. `error` is the last attempt's failure: `kind` is `offline`, `auth` or `error` (section 10, S3), and `message` is the last line of git's error. `refused` is set when the gate refuses incoming data (S4) and cleared by the next successful merge; it drives the `sync_refused` notice (mcp.md section 4.5) and doctor's `incoming` check (cli.md section 6.20).
 
 `T` is `refs/remotes/<r>/<b>`. Both refs come from one `git for-each-ref --format='%(refname) %(objectname)' B <T>`, which doesn't fail when one is missing. Results are cached per (`tip`, `T`) pair. A tree diff touches only the subtrees that changed: about 30 ms for one addition in a 100k-entry tree (lab).
 
@@ -379,11 +404,11 @@ Every value is cheap and can be read without a lock.
 
 **Repo mode** (`--data repo:<url>#<p>`):
 1. Create `$MATYAN_HOME/repos/<h>/` and take its `write.lock`.
-2. If `git/` is missing, run `git clone --bare --quiet <url> git.tmp-<random>`, then rename it to `git`. The clone takes the remote's object format and default branch (for an empty remote, the local `init.defaultBranch`). Add the tracking refspec by running the S3 fetch once. If the clone fails because the remote can't be reached, fail with git's message.
+2. If `git/` is missing, run `git clone --bare --quiet <url> git.tmp-<random>`, then rename it to `git`. The clone takes the remote's object format and default branch (for an empty remote, the local `init.defaultBranch`). Add the tracking refspec by running the S3 fetch once. A failed clone (or that first fetch) is `E_SYNC` with git's message.
 3. If `B` doesn't contain `<p>/`, commit `<p>/.gitattributes`. Get its blob from `hash-object -w --no-filters --stdin`, then run P-commit's steps 3 and 7–10 (with no `B` yet, `read-tree --empty` and no `-p`).
 4. Run P-reconcile into `data/`, create `state/<project>/`, then write the manifest, `.gitignore` and the trust entry.
 
-Opening a repo-mode manifest on a new machine runs steps 1–2 and 4, without the manifest. The first open needs the network. If `B` does not exist when an incoming `R` arrives (the remote was empty at clone time and another machine pushed first), S4 runs the P-gate with `H` = the empty tree, then `git update-ref B <R> ""`, then P-reconcile.
+Opening a repo-mode manifest on a new machine runs steps 1–2 and 4, without the manifest. The first open needs the network. If the remote was empty at clone time, the clone's `HEAD` names a guess (`init.defaultBranch`): when neither `B` nor `refs/remotes/origin/<b>` exists at S0, sync asks the remote for its default branch and points `HEAD` at it before fetching (section 10, S0). If `B` doesn't exist when P-commit creates it, the commit also adds `<p>/.gitattributes`. If `B` does not exist when an incoming `R` arrives (the remote was empty at clone time and another machine pushed first), S4 runs the P-gate with `H` = the empty tree, then `git update-ref B <R> ""`, then P-reconcile.
 
 **Dir mode:** create `<p>/ops/`, write `<p>/.gitattributes`, create the state dir, write the manifest and `.gitignore`, and record trust.
 
@@ -400,7 +425,7 @@ Opening a repo-mode manifest on a new machine runs steps 1–2 and 4, without th
 - **Across machines,** a claim is only local until it is pushed. The fold settles concurrent claims as "earliest HLC wins" (format.md section 8.6), so a claim that won locally can lose once a sync brings an earlier one. While the claim hasn't been pushed and the project has a remote, the `claim` result says that the claim is local until the next sync.
 - **Sync before claim** (`config.sync_before_claim = true`): a full sync runs before the claim and again after it (mcp.md section 3.5). If either sync fails, the claim still goes ahead locally with the `sync_failed` notice, so offline work isn't blocked. This shrinks the double-claim window to the time between one machine's push and the other's fetch.
 - **Claim-loss notices:** after every ingest of incoming or other-process changes, the engine compares, for each ticket that this session claimed during its lifetime (kept in memory), the holder before and after. The tickets are found through `tickets.seq` > the session's last seen `seq`. If the holder is no longer this actor, the engine queues `claim_lost`, which names the winner and why (an earlier claim, a takeover or a forced release). If the lease ran out with no successor, it queues `lease_expired`. Agents are told to stop work on the ticket; their notes and changes are kept (mcp.md section 4.5).
-- **For the CLI,** the sync report's `claims_lost` lists overturned claims of every actor on this machine.
+- **For the CLI,** the sync report's `claims_lost` lists the overturned claims of every actor on this machine: each claim that was active when the sync started, on a ticket that received changes touched, and whose holder changed (section 10).
 - **Leases** are judged in HLC time by the fold, while "right now" uses the local clock. A machine whose clock is behind sees leases last longer; section 17 covers skew.
 
 ## 15. View hand-edit ingestion
@@ -425,7 +450,7 @@ Opening a repo-mode manifest on a new machine runs steps 1–2 and 4, without th
 | After the fsync, before or during ingest | The file is durable, not yet indexed | The next refresh ingests it. A client that retries may write the op twice; LWW ops converge, notes may repeat. |
 | P-commit before `update-ref` | Loose objects, a stale `data.index` | Nothing references them; `git gc` prunes them. `data.index` is rebuilt by `read-tree` each time. |
 | P-commit after `update-ref`, before `materialized` and the flags | `materialized` is behind the tip | Next S2: P-reconcile finds nothing to write and updates `materialized`; P-commit corrects the flags. |
-| A git child killed mid-command | `data.index.lock` in the lock dir; possibly a ref lock (`refs/heads/<b>.lock`, `refs/remotes/<r>/<b>.lock`) | Only Matyan uses `data.index`, so its `.lock` is deleted under `write.lock` before each P-procedure. A ref `.lock` file older than 60 s is deleted under `sync.lock` and `write.lock` (git never holds one that long). git cleans its own temp packs. |
+| A git child killed mid-command | `data.index.lock` in the lock dir; possibly a ref lock (`refs/heads/<b>.lock`, `refs/remotes/<r>/<b>.lock`) | Only Matyan uses `data.index`, so its `.lock` is deleted under `write.lock` before each P-procedure. A ref `.lock` file older than 60 s is deleted under `sync.lock` and `write.lock` at the next sync's S0 (git never holds one that long). git cleans its own temp packs. |
 | P-merge before `update-ref` | Objects only | Repeated at the next sync. |
 | P-merge after `update-ref`, during materialization | The data dir lacks some incoming files; no file is partial, because each write is atomic | `materialized` ≠ tip, so P-reconcile finishes the job at the next sync or open. |
 | During the push | The remote is either updated or not (atomic per ref) | The next sync's fetch tells which. |
@@ -448,7 +473,7 @@ Git can't leave a half-done merge or a `MERGE_HEAD` behind, because Matyan never
 | Invalid op file, incoming | P-gate | `E_REMOTE_INVALID`; nothing merged; local data intact. Pushes stay rejected until the remote is fixed. | On the remote, delete the bad file with a normal commit. The gate judges the net diff, so the file then never arrives (lab-verified). |
 | Unknown format version | `v` > 1 locally (refresh), incoming (gate), or a manifest `matyan` > 1 | Fail closed with "upgrade Matyan". | Upgrade. |
 | Disk full | `ENOSPC` while writing the temp file; `SQLITE_FULL`; git errors | No change; the temp file is removed; the error names the disk. If the change file was renamed but ingest failed, the write succeeded and the change is ingested later. | Free space. |
-| Two processes syncing at once | `sync.lock` | The second waits, then runs its own sync. | None needed. |
+| Two processes syncing at once | `sync.lock` | The second waits, then runs its own sync; after the bound of section 8 it fails with `E_LOCKED`. | None needed. |
 | The user's `git fetch` runs at the same time | `cannot lock ref` from the S3 fetch | Treated as transient: one retry after 1 s. | None needed. |
 | Data dir deleted | The data dir is missing at open | Recreated. `materialized` is reset and P-reconcile restores every committed file; pending files are rewritten from `changes.bytes` (reported). If the index is gone too, pending changes are lost. | Automatic. |
 | Data branch changed by hand (checked out, committed or reset) | S0 worktree check; P-reconcile sees `M`/`D`, or a CAS failure | Sync refused, or the project blocked. | Switch away from the branch; restore the branch tip; `doctor`. |

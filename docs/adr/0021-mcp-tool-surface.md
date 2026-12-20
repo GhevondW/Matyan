@@ -33,11 +33,11 @@ C. The exact schemas, outputs and errors are in [mcp.md](../spec/mcp.md):
 - `resume`: the agent's held and recent tickets with handoff notes, its questions, open conflicts and the project conventions. It is the call to make at session start and after compaction.
 - `ask_human`, `sync`.
 
-**The CLI is a first-class agent interface.** Every tool has a CLI command with the same name and a `--json` output. `matyan prime` prints the session-start context for SessionStart and compaction hooks, as `resume` does over MCP.
+**The CLI is a first-class agent interface.** Every tool has a CLI twin with the same rules, guards and errors, and a `--json` output ([cli.md](../spec/cli.md) section 7). The twin has the tool's name (`get` is an alias of `show`), except `ask` for `ask_human`. `matyan prime` prints a bounded session-start snapshot (at most 600 tokens) for SessionStart and compaction hooks, as `resume` does over MCP; `prime --hook` also gives the agent's later shell commands one session identity ([cli.md](../spec/cli.md) section 6.27).
 
 **Compare-and-set guards (F2).** Writes accept `if_rev` (the ticket revision the agent read) and `if_status`. The engine checks them under the write lock; a mismatch writes nothing and returns the current value. Across replicas, conflicts still come from `seen`.
 
-Actor, notices and `human_only` checks follow mcp.md sections 2–4: the name comes from `clientInfo.name` and is cleaned to fit format.md section 4.2; every response starts with pending notices, such as a lost claim or an untrusted project ([ADR-0017](0017-trust.md)).
+Actor, notices and `human_only` checks follow mcp.md sections 2–4: the name comes from `MATYAN_AGENT`, else from `clientInfo.name`, and is cleaned to fit format.md section 4.2; every response starts with pending notices, such as a lost claim or an untrusted project ([ADR-0017](0017-trust.md)).
 
 Decided by Claude under the human's fast-track delegation (2026-12-20); implementation proceeds on this basis; the human may veto.
 

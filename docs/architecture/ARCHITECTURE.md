@@ -1,46 +1,48 @@
 # Matyan architecture
 
-> **Status: draft (fast track, 2026-12-20).** Claude made these design calls under the human's fast-track delegation ([clarifications.md](clarifications.md)). Each one is an ADR in [docs/adr/](../adr/README.md). All are `proposed` except Rust, the TUI and SQLite, which are `accepted`. The specs: the data format is [format.md](../spec/format.md), the runtime is [runtime.md](../spec/runtime.md), the agent tools are [mcp.md](../spec/mcp.md), and the commands are [cli.md](../spec/cli.md). The lessons from other trackers are in [prior-art.md](prior-art.md). Where this document and a spec disagree, the spec wins and this document has a bug.
+> **Status: implementation done through M6 (2026-12-20); dogfooding is next ([T-0070](../../tasks/T-0070-matyan-tracks-itself.md)).** This document is a draft of the fast track: Claude made these design calls under the human's fast-track delegation ([clarifications.md](clarifications.md)). Each one is an ADR in [docs/adr/](../adr/README.md). All are `proposed` except Rust, the TUI and SQLite, which are `accepted`. The specs: the data format is [format.md](../spec/format.md), the runtime is [runtime.md](../spec/runtime.md), the agent tools are [mcp.md](../spec/mcp.md), and the commands are [cli.md](../spec/cli.md). The lessons from other trackers are in [prior-art.md](prior-art.md). Where this document and a spec disagree, the spec wins and this document has a bug.
 
 ## Overview
 
 ```text
- CLIENTS: thin, keep no state of their own
- ┌────────────────────┐ ┌────────────────────┐ ┌──────────────┐ ┌─────────────────────┐
- │ agent session 1    │ │ agent session N    │ │ matyan CLI   │ │ TUI / web board     │
- │ matyan mcp (stdio) │ │ matyan mcp (stdio) │ │ (human)      │ │ (human, M6)         │
- └─────────┬──────────┘ └─────────┬──────────┘ └──────┬───────┘ └──────────┬──────────┘
-           └──────────────────────┴─────────┬─────────┴────────────────────┘
-                                            │ local IPC
- ┌──────────────────────────────────────────▼─────────────────────────────────────────┐
- │ DAEMON: one per machine, serves every connected project                            │
- │                                                                                    │
- │   write   validate ─► append op ─► fold ─┬─► SQLite index (cache)                  │
- │                                          ├─► Markdown views (gitignored)           │
- │                                          └─► conflicts ─► inbox (human or agent)   │
- │   edit    hand-edited view ─► diff against what was generated ─► new ops           │
- │   sync    commit ─► fetch ─► merge ─► validate ─► push ─► refold      (git CLI)    │
- └──────────────────────────────────────────┬─────────────────────────────────────────┘
-                                            │ op files + git commands
- ┌──────────────────────────────────────────▼─────────────────────────────────────────┐
- │ DATA: add-only, immutable op files, same format in both locations                  │
- │   a) a separate data repo that holds many projects, or                             │
- │   b) the orphan branch matyan-data, in a hidden worktree of the code repo          │
- │   found through the code repo's .matyan.toml (walk up from cwd, like .git)         │
- └──────────────────────────────────────────┬─────────────────────────────────────────┘
-                                            │ fetch / push
-                                  ┌─────────▼─────────┐
-                                  │    git remote     │ ◄──► other machines, each with its own daemon
-                                  └───────────────────┘
+ CLIENTS: one process each, all linking the same engine library
+ ┌────────────────────┐ ┌────────────────────┐ ┌────────────────────┐ ┌────────────────────┐
+ │ agent session 1    │ │ agent session N    │ │ matyan <command>   │ │ matyan ui (TUI)    │
+ │ matyan mcp (stdio) │ │ matyan mcp (stdio) │ │ (human or agent)   │ │ (human)            │
+ └─────────┬──────────┘ └─────────┬──────────┘ └─────────┬──────────┘ └─────────┬──────────┘
+           └──────────────────────┴──────────┬───────────┴──────────────────────┘
+                                             │ the same files and index; lock files take turns
+ ┌───────────────────────────────────────────▼─────────────────────────────────────────────┐
+ │ ENGINE (matyan-engine, inside every process; no daemon, no IPC)                         │
+ │                                                                                         │
+ │   write   check ─► change file (temp, fsync, rename) ─► ingest ─┬─► SQLite index        │
+ │                                                                 ├─► Markdown views      │
+ │                                                                 └─► conflicts ─► inbox  │
+ │   read    refresh (stat, ingest new files) ─► query the index ─► notices                │
+ │   edit    hand-edited view ─► diff against what was generated ─► new change             │
+ │   sync    commit ─► fetch ─► gate ─► union merge ─► ingest ─► push        (git CLI)     │
+ └───────────────────────────────────────────┬─────────────────────────────────────────────┘
+                                             │ change files + git plumbing
+ ┌───────────────────────────────────────────▼─────────────────────────────────────────────┐
+ │ DATA: add-only, content-addressed change files, the same format in every location       │
+ │   branch:  the orphan branch matyan-data of the code repo, never checked out            │
+ │   repo:    a separate data repo that holds many projects (bare clone in ~/.matyan)      │
+ │   dir:     a plain directory, no sync                                                   │
+ │   found through the code repo's .matyan.toml (walk up from cwd, like .git)              │
+ └───────────────────────────────────────────┬─────────────────────────────────────────────┘
+                                             │ git fetch / git push
+                                   ┌─────────▼─────────┐
+                                   │    git remote     │ ◄──► other machines, each with its own clients
+                                   └───────────────────┘
 ```
 
-**The diagram is pending a redraw.** It was drawn in Phase 0 and still shows a daemon. What changed: no daemon: the engine library runs in every process ([ADR-0003](../adr/0003-no-daemon-in-v1.md)). The DAEMON box is now the `matyan-engine` library inside each client process, and there is no local IPC: processes share the change files and the SQLite index and take turns through lock files. Smaller changes: agents also use the CLI, not only MCP ([ADR-0021](../adr/0021-mcp-tool-surface.md)); the human UI is a TUI, not a web board ([ADR-0013](../adr/0013-human-ui-tui.md)); sync validates incoming data before the merge, not after it ([ADR-0009](../adr/0009-validity-gate.md)); and branch-mode data is not a hidden worktree but a plain directory under `.git` that Matyan writes itself, with commits and merges built by git plumbing, so the data branch is never checked out ([ADR-0011](../adr/0011-local-state-layout.md)).
+The Phase 0 draft of this diagram had one daemon per machine. There is none: the engine library runs in every process and the processes coordinate through the change files, the SQLite index and lock files ([ADR-0003](../adr/0003-no-daemon-in-v1.md)). Agents use the CLI as well as MCP ([ADR-0021](../adr/0021-mcp-tool-surface.md)); the human UI is a TUI ([ADR-0013](../adr/0013-human-ui-tui.md)); sync validates incoming data before the merge ([ADR-0009](../adr/0009-validity-gate.md)); and branch-mode data is a plain directory under the git dir that Matyan writes itself, with commits and merges built by git plumbing, so the data branch is never checked out ([ADR-0011](../adr/0011-local-state-layout.md)).
 
-Everything inside the former DAEMON box is local and can be rebuilt from the change files, which are the only thing git stores.
+Everything the engine keeps (the index, the views, the list of conflicts) is local and can be rebuilt from the change files, which are the only thing git stores.
 
 ## Components
 
-One Cargo workspace of seven crates ([ADR-0019](../adr/0019-workspace-layout.md)), built into one binary, `matyan` ([ADR-0001](../adr/0001-rust-and-toolchain.md)).
+One Cargo workspace of eight crates ([ADR-0019](../adr/0019-workspace-layout.md), which planned seven; the TUI moved into its own crate as its follow-up foresaw), built into one binary, `matyan` ([ADR-0001](../adr/0001-rust-and-toolchain.md)).
 
 ### matyan-core
 Model types, canonical JSON and change IDs, the HLC, change validation, the fold, `merge3` and conflict detection (format.md sections 4–8). Pure: no IO; the clock and randomness are passed in. Holds the property tests and the test-vector runner. Depends on nothing in the workspace.
@@ -52,7 +54,7 @@ Finds and parses the manifest, resolves the data dir, lock dir and state dir, ke
 The SQLite index ([ADR-0016](../adr/0016-sqlite-index.md)). Ingests changes and refolds the tickets they touch; answers list, get, search, next, inbox and conflict queries; remembers which files and directories it has read; rebuilds from scratch. Depends on core.
 
 ### matyan-git
-A thin wrapper over the `git` CLI (git 2.31 or later). It builds commits and union merges with plumbing and a private index, keeps the bare data-repo clone, fetches, computes the gate's diffs, pushes and reads status. It never checks out the data branch, and it runs git with hooks disabled and line-ending conversion off. The only crate that starts processes; it kills them on timeout. Depends on nothing in the workspace.
+A thin wrapper over the `git` CLI (git 2.31 or later). It builds commits and union merges with plumbing and a private index, keeps the bare data-repo clone, fetches, computes the gate's diffs, pushes and reads status. It never checks out the data branch, and it runs git with hooks disabled and line-ending conversion off. Every git command runs through it, and it kills git on timeout. Depends on nothing in the workspace.
 
 ### matyan-engine
 The one API every client uses: open and init, refresh, every write (checking guards and claims, building changes with HLC and `seen`), queries, view generation and hand-edit import, sync with the validity gate, `human_only` checks and claim-loss notices. Synchronous. Depends on core, store, index and git.
@@ -60,8 +62,11 @@ The one API every client uses: open and init, refresh, every write (checking gua
 ### matyan-mcp
 The stdio MCP server (`rmcp`) with twelve tools ([ADR-0021](../adr/0021-mcp-tool-surface.md), [mcp.md](../spec/mcp.md)). One long-lived process per agent session. Depends on engine.
 
+### matyan-tui
+The terminal UI of [ui.md](../spec/ui.md) (`ratatui`): the board, ticket detail, the inbox, conflict review and the sync key, with a status bar that always shows the sync state ([ADR-0013](../adr/0013-human-ui-tui.md)). It is written against a small backend trait, so its tests run on an in-memory fake. Depends on core and engine.
+
 ### matyan-cli
-The `matyan` binary: the CLI (`clap`), `matyan ui` (the TUI, `ratatui`) and `matyan mcp`. The CLI serves humans and agents alike. Every MCP tool has a CLI twin with the same name and `--json` output, and `matyan prime` prints session-start context for agent hooks. The CLI writes as an agent when `--as`, `MATYAN_ACTOR_KIND=agent` or an agent environment (`CLAUDECODE=1`) says so, and as a human otherwise ([cli.md](../spec/cli.md) section 2). Depends on engine and mcp.
+The `matyan` binary: the CLI (`clap`), `matyan ui` (through matyan-tui) and `matyan mcp`. The CLI serves humans and agents alike. Every MCP tool has a CLI twin with the same rules and `--json` output ([cli.md](../spec/cli.md) section 7), and `matyan prime` prints session-start context for agent hooks. The CLI writes as an agent when `MATYAN_AGENT` is set or `CLAUDECODE=1` is in the environment, and as the human otherwise; no flag changes the actor ([cli.md](../spec/cli.md) section 2). Depends on engine, mcp and tui.
 
 ## Data flow
 
@@ -79,8 +84,9 @@ The `matyan` binary: the CLI (`clap`), `matyan ui` (the TUI, `ratatui`) and `mat
 ### Read path
 1. Find the manifest by walking up, or through `MATYAN_MANIFEST`. Resolve the data, lock and state dirs ([ADR-0010](../adr/0010-manifest.md), [ADR-0011](../adr/0011-local-state-layout.md)).
 2. Check trust ([ADR-0017](../adr/0017-trust.md)).
-3. Refresh: stat the month directories, and read and validate only new files. If any file is invalid, the project is blocked ([ADR-0009](../adr/0009-validity-gate.md)).
-4. Import hand edits of views (below), then answer from the index.
+3. Import hand edits of views (below).
+4. Refresh: stat the month directories, and read and validate only new files. If any file is invalid, the project is blocked ([ADR-0009](../adr/0009-validity-gate.md)).
+5. Answer from the index ([runtime.md](../spec/runtime.md) section 1 has the per-operation flow).
 
 ### View-edit path
 1. Before each command, stat each view in `.matyan/views/`, and hash those whose size or mtime differs from `.generated.json`.
@@ -104,7 +110,7 @@ The `matyan` binary: the CLI (`clap`), `matyan ui` (the TUI, `ratatui`) and `mat
 - **Discover.** `create` with `discovered_from` links new work to the ticket where it was found.
 - **Hand off.** `handoff` writes a handoff note for the next session.
 - **Ask.** `ask_human` puts a question in the inbox. The agent sees the answer through `get` or `resume`.
-- **Code links.** A `Ticket: <id>` trailer in a code commit links the commit to the ticket. How the link is recorded is still open (Unresolved, item 7).
+- **Code links.** A `Ticket: <id>` trailer in a code commit links the commit to the ticket: `matyan link scan` reads the code repo's history with git's own trailer parsing and adds `commit:<sha>` links, remembering where each work tree's last scan stopped ([cli.md](../spec/cli.md) section 6.23).
 
 Every step is available as an MCP tool and as a CLI command with `--json` output ([ADR-0021](../adr/0021-mcp-tool-surface.md)). Agents that can run a shell may prefer the CLI, which costs far fewer context tokens ([prior-art.md](prior-art.md), finding F1).
 
@@ -131,7 +137,7 @@ Sync is explicit: `matyan sync`, the `sync` tool, or the TUI's sync key ([ADR-00
 - The fetch is by ref name into `refs/remotes/<r>/<b>`. The gate diffs the incoming commit against every merge base from `git merge-base --all`, or against the empty tree for unrelated histories. Nothing reaches the data dir before the gate passes.
 - `sync.lock` keeps syncs from interleaving. `write.lock` is held only for the local steps, so agents keep writing during fetch and push.
 - The refold runs right after the merge, so local readers see remote changes even if the push then fails.
-- The push is `git push --porcelain --no-verify <r> <sha>:refs/heads/<b>`. A rejection is retried after a new fetch, at most 5 times. "Pushed" is reported only from git's result for that ref.
+- The push is `git push --porcelain --no-verify --no-signed <r> <sha>:refs/heads/<b>`. A rejection is retried after a new fetch, at most 5 times. "Pushed" is reported only from git's result for that ref.
 - Status needs no network: pending, unpushed and incoming changes, ahead/behind against the tracking ref, and the last fetch time (runtime.md section 11).
 - Branch mode syncs one data branch per repository with the branch's remote, else `origin`, else the only remote. Repo mode syncs the bare clone of the data repo with `origin`. Dir mode has no sync.
 
@@ -159,7 +165,7 @@ Matyan only commits and pushes valid data, and never opens invalid data ([ADR-00
 
 1. **Before writing** a change, the engine validates it.
 2. **Before committing**, sync validates every pending file and commits exactly those.
-3. **Before merging**, the gate reads every incoming blob from git. Only additions of valid change files, and of the root `.gitattributes`, are allowed. Anything else rejects the whole merge, every bad path is reported, and local data stays as it was. An incoming change with a newer, unsupported `v` stops the sync with "upgrade Matyan", and the local project stays open ([ADR-0014](../adr/0014-format-versioning.md)).
+3. **Before merging**, the gate diffs the incoming commit against every merge base and reads every added blob from git. On op paths (any path with an `ops` segment), only additions of valid change files are allowed; anything else rejects the whole merge, every bad path is reported, and local data stays as it was. Other paths (a README the data repo was created with, a project's `.gitattributes`) are not validated: they are kept in the merge and never read. An incoming change with a newer, unsupported `v` stops the sync with "upgrade Matyan", and the local project stays open ([ADR-0014](../adr/0014-format-versioning.md)).
 4. **At open and on every refresh**, any invalid file under `ops/`, or any local change with an unsupported `v`, blocks the project for reading and for writing.
 
 `matyan doctor` lists each bad file with the reason, and `doctor --fix` restores it from git or from the index. The policy is fail closed for the whole project: a state folded from part of the data could differ from every other replica's, and agents would act on it.
@@ -181,7 +187,7 @@ Matyan only commits and pushes valid data, and never opens invalid data ([ADR-00
 | Invalid or modified local change file | The project is blocked | `matyan doctor --fix` restores it from git or from the index |
 | Incoming invalid file, or a newer `v` | No merge; the local project stays open | Fix the remote with a normal commit, or upgrade Matyan |
 | Data branch checked out or changed by hand | Sync refuses, or the project is blocked | Switch that worktree away; restore the branch tip; `matyan doctor` |
-| A clock far ahead on one machine | A warning; its writes win races; leases misjudged (Unresolved, item 4) | Fix the clock; write the affected values again |
+| A clock far ahead on one machine | A `clock_skew` warning; its writes win races; leases stay bounded by local arrival time (format.md section 8.6) | Fix the clock; write the affected values again |
 | Concurrent edits on two machines | A semantic conflict in the inbox | Resolve it, or keep the automatic result |
 
 ## Trade-offs
@@ -222,7 +228,7 @@ The evidence from Beads, Backlog.md, git-bug and others behind several of these 
 | Index | SQLite | An in-memory fold; a pure-Rust store | [ADR-0016](../adr/0016-sqlite-index.md) |
 | Trust | First use, per data location | None; per version of the context | [ADR-0017](../adr/0017-trust.md) |
 | Compaction | None in v1 | Snapshots; history rewrite; partial clones | [ADR-0018](../adr/0018-no-compaction-in-v1.md) |
-| Code layout | A seven-crate workspace | One crate; many tiny crates | [ADR-0019](../adr/0019-workspace-layout.md) |
+| Code layout | A workspace of focused crates around a pure core (eight crates) | One crate; many tiny crates | [ADR-0019](../adr/0019-workspace-layout.md) |
 | Sync | `git` CLI, plumbing union merge, short locks | A git library; `git merge`; rebase; a lock for the whole sync | [ADR-0020](../adr/0020-sync-procedure.md) |
 | Agent tools | Twelve tools over MCP and the CLI, with guards | MCP only; CLI only; more MCP tools | [ADR-0021](../adr/0021-mcp-tool-surface.md) |
 
@@ -230,25 +236,22 @@ The evidence from Beads, Backlog.md, git-bug and others behind several of these 
 
 Still open:
 
-1. **Approval of the proposed ADRs.** All except 0001, 0013 and 0016 are proposed, and the human may veto any of them. Owner: T-0012.
-2. **What "no sql lite is ok" meant.** Read as "SQLite is OK". If it meant "no SQLite", the index changes. Owner: [ADR-0016](../adr/0016-sqlite-index.md).
-3. **Brief edits.** The brief still describes a daemon (section 4, Runtime), an actor-ID tie-break (section 4, Storage), MCP as the agents' only interface (section 1), a hidden worktree for the data branch (section 4, Connecting repos) and a `daemon.md` spec (Phase 2). Editing it needs the human's approval. Owner: T-0012, with [ADR-0003](../adr/0003-no-daemon-in-v1.md), [ADR-0005](../adr/0005-hybrid-logical-clock.md), [ADR-0011](../adr/0011-local-state-layout.md) and [ADR-0021](../adr/0021-mcp-tool-surface.md).
-4. **Clock skew and leases** (finding F3): **resolved.** A lease ends at the earlier of the fold's `expires_ms` and the local time this replica first stored the holder's last claim change plus the lease ([format.md section 8.6](../spec/format.md)); the index stores both. A change more than 10 minutes ahead raises a clock-skew warning. The deterministic fold does not change.
-5. **Spec disagreements to fix.**
-   - runtime.md section 9.4 (P-gate step 5, P-merge step 3.3) lets non-op paths change freely, but format.md section 10 refuses any change except op-file additions and the root `.gitattributes`.
-   - runtime.md section 5 step 6 builds a full `seen`, which format.md section 6 allows, but which misses the bounded size that [ADR-0006](../adr/0006-causality-with-seen-vectors.md) relies on.
-   - runtime.md section 1 says the CLI always writes as a human, while cli.md section 2 detects agents. The two specs also disagree on the length of a random session (8 or 6 characters).
-   Owner: runtime.md.
-6. **Agent permissions on conflicts.** In v1 agents may resolve conflicts. A project setting could restrict them to proposing a fix through `ask_human`. Owner: [ADR-0008](../adr/0008-semantic-conflicts-and-inbox.md).
-7. **Commit-trailer links.** How `Ticket: <id>` trailers in code commits become `commit:` links: a git hook, or a scan during sync. No ADR yet. Owner: milestone M4.
-8. **Toolchain details.** aarch64 Linux builds, binary size, and whether the bundled SQLite enables FTS5. Owner: [ADR-0001](../adr/0001-rust-and-toolchain.md), [ADR-0016](../adr/0016-sqlite-index.md).
-9. **License.** MIT stays unless the human prefers "MIT OR Apache-2.0". Owner: [ADR-0002](../adr/0002-mit-license.md).
+1. **Approvals.** The proposed ADRs (all except 0001, 0013 and 0016, which are accepted) and the fast-track specs, which are drafts, wait for the human, who may veto any of them. Milestones M2 to M6 have their checkpoint tasks done, but accepting a milestone is the human's decision (brief, section 3). Owner: the human.
+2. **Brief edits.** The brief still describes a daemon (section 4, Runtime, and the view hand edits of section 4, Storage), ties broken by actor ID (section 4, Storage; format.md section 6 breaks them by replica ID, then change ID), MCP as the agents' only interface (section 1), a hidden worktree for the data branch (section 4, Connecting repos) and a `daemon.md` spec (Phase 2). Editing it needs the human's approval. Owner: the human, with [ADR-0003](../adr/0003-no-daemon-in-v1.md), [ADR-0005](../adr/0005-hybrid-logical-clock.md), [ADR-0011](../adr/0011-local-state-layout.md) and [ADR-0021](../adr/0021-mcp-tool-surface.md).
+3. **License.** MIT stays unless the human prefers "MIT OR Apache-2.0". Owner: [ADR-0002](../adr/0002-mit-license.md).
+4. **Release builds.** The release profile of [ADR-0001](../adr/0001-rust-and-toolchain.md) (`lto = "thin"`, `codegen-units = 1`, `strip = true`) is not in `Cargo.toml` yet, and there are no release builds or installers: the static musl and aarch64 Linux targets are untested. A default release build of `matyan` is 13.2 MB on macOS arm64. Owner: ADR-0001; [plan.md](../plan.md), "Not planned yet".
+5. **Not verified yet.** The cost estimates of [runtime.md](../spec/runtime.md) section 6 (no benchmarks replace them yet), and the items runtime.md section 18 lists as not verified in the lab: ssh `BatchMode`, and GitHub's refusal of fetches by SHA-256 object ID. Owner: runtime.md.
+6. **A spec disagreement.** format.md section 3 says the version 1 gate refuses an incoming merge that adds reserved names such as `snapshots/`, but format.md section 10, runtime.md section 9.4 and the code validate op paths only and keep other paths. Owner: format.md.
+7. **Integration gaps** between the CLI, MCP and the TUI: per-conflict resolutions in one write, the TUI's sync key and status bar on the engine's sync and status, and compact notices that match MCP's. Owner: [T-0076](../../tasks/T-0076-integration-polish.md).
+8. **Dogfooding.** Matyan tracking its own tasks on `matyan-data` in this repository, and the problems the first sessions find. Owner: [T-0070](../../tasks/T-0070-matyan-tracks-itself.md), [T-0071](../../tasks/T-0071-m5-checkpoint.md).
+
+Later work that is not planned yet (auto-sync, a daemon, a web board, snapshots, schema checks of change files in CI) is listed in [plan.md](../plan.md).
 
 Resolved since the first draft:
 
 - **How branch-mode data reaches the disk:** plumbing with a private index, never a checkout ([ADR-0011](../adr/0011-local-state-layout.md); runtime.md section 9.1).
-- **Gate scope outside `ops/`:** strict; only op-file additions and the root `.gitattributes` (format.md section 10; [ADR-0009](../adr/0009-validity-gate.md)).
-- **A lock around git:** `sync.lock` for whole syncs; `write.lock` only for local steps (runtime.md sections 8 and 10).
+- **Gate scope outside `ops/`:** on op paths only additions of valid change files; other paths are kept in the merge and never read (format.md section 10; runtime.md section 9.4; [ADR-0009](../adr/0009-validity-gate.md)).
+- **A lock around git:** `sync.lock` for whole syncs, with a bounded wait; `write.lock` only for local steps (runtime.md sections 8 and 10).
 - **Checks that grow with history:** stat-based refresh, a stat sweep at sync, and hashing only changed views (runtime.md sections 6, 10 and 15).
 - **Stale views:** generated values recorded, and a stale scalar edit is not written (format.md section 12).
 - **Gaps in format.md:** delete-candidate order, the cycle conflict ID, temp dotfiles, the file-name counter, HLC counter overflow, and `#` in `repo:` URLs (format.md sections 2, 3, 4.3, 5, 8.7 and 8.9).
@@ -256,3 +259,8 @@ Resolved since the first draft:
 - **Splitting an ID collision:** a conflict choice (mcp.md section 3.7).
 - **Replica IDs duplicated by a copy:** detected at merge (runtime.md section 4).
 - **Remote choice and git timeouts:** runtime.md section 9.2.
+- **What "no sql lite is ok" meant:** SQLite stays as the index; the human confirmed it and accepted [ADR-0016](../adr/0016-sqlite-index.md) ([clarifications.md](clarifications.md)). The bundled SQLite has FTS5, which full-text search uses (runtime.md section 7).
+- **Clock skew and leases** (finding F3): a lease ends at the earlier of the fold's `expires_ms` and the local time this replica first stored the holder's last claim change plus the lease; a change more than 10 minutes ahead raises a `clock_skew` warning; the deterministic fold does not change (format.md section 8.6).
+- **The first draft's spec disagreements:** the gate scope (above); `seen` is the bounded vector [ADR-0006](../adr/0006-causality-with-seen-vectors.md) relies on (runtime.md section 5, step 6); the CLI detects agents and a random session has 8 characters (runtime.md section 1; cli.md section 2; mcp.md section 2).
+- **Agent permissions on conflicts:** agents may resolve conflicts in v1 ([ADR-0008](../adr/0008-semantic-conflicts-and-inbox.md); mcp.md section 3.7). A project setting that restricts them is later work.
+- **Commit-trailer links:** an explicit `matyan link scan`, not a git hook or a sync step; it reads trailers with git's own parser and remembers where each work tree's scan stopped (cli.md section 6.23; [T-0067](../../tasks/T-0067-commit-trailer-links.md)).

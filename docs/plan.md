@@ -1,6 +1,12 @@
 # Implementation plan
 
-> **Status: draft (fast track, 2026-12-20), for the human's approval (Gate 3).** The tasks are `tasks/T-0014` to `tasks/T-0075`. The design is in `docs/spec/` and `docs/adr/`; the coordinator's decisions are cited as D1 to D21.
+> **Status: draft (fast track, 2026-12-20), for the human's approval (Gate 3).** The tasks are `tasks/T-0014` to `tasks/T-0076`. The design is in `docs/spec/` and `docs/adr/`; the coordinator's decisions are cited as D1 to D21.
+
+## Status (2026-12-20)
+
+- **Every milestone is implemented** and merged on `main`, M0 to M6: T-0014 to T-0069 and T-0072 to T-0075 are done ([tasks/BOARD.md](../tasks/BOARD.md)). Each milestone has its checkpoint demo, `demo/m0.sh` to `demo/m6.sh` ([demo/README.md](../demo/README.md)). Accepting a milestone is the human's decision.
+- **What remains:** dogfooding, [T-0070](../tasks/T-0070-matyan-tracks-itself.md): Matyan tracks its own tasks on `matyan-data` in this repository, followed by the M5 checkpoint, [T-0071](../tasks/T-0071-m5-checkpoint.md); and polish, [T-0076](../tasks/T-0076-integration-polish.md): the gaps where the CLI, MCP and the TUI meet the engine.
+- **Where the build differs from this plan:** the TUI is its own crate, `matyan-tui`, not `cli/src/ui/`; several file names in the wave table changed (for example most CLI commands live in `crates/matyan-cli/src/cmds.rs`, not `cmd/*.rs`); and `scripts/check.sh` was never added: CI (`.github/workflows/ci.yml`) and `demo/m0.sh` run the same checks (fmt, clippy with `-D warnings`, every test, the reference vectors). The sections below are the plan as written.
 
 ## How to use this plan
 
