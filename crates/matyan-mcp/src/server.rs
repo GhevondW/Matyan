@@ -152,8 +152,41 @@ impl Call {
 }
 
 impl<B: Backend> Inner<B> {
-    /// Runs one call to its response text and whether it is an error.
+    /// Runs one call to its response text and whether it is an error. A panic anywhere in the
+    /// call, not only in the operation, is answered as `E_INTERNAL`: rmcp runs each request in
+    /// a task of its own, and a task that unwinds leaves its request without a response, so the
+    /// client would wait for it forever.
     fn call(&mut self, call: Call, client_name: Option<String>) -> (String, bool) {
+        match catch_unwind(AssertUnwindSafe(|| self.respond(call, client_name))) {
+            Ok(r) => r,
+            Err(panic) => {
+                let e = self.internal(panic.as_ref());
+                // Nothing here reads the backend, which may be what panicked.
+                let view = View::new(String::new(), matyan_engine::clock::system_now_ms());
+                let (body, _) = format::error(&view, &e);
+                (format::response(&self.notices.take(), &body), true)
+            }
+        }
+    }
+
+    /// Logs a panic to stderr and returns its `E_INTERNAL` error. The backend is reset: the
+    /// panic may have stopped it half-way through an operation.
+    fn internal(&mut self, panic: &(dyn std::any::Any + Send)) -> Error {
+        self.internal_errors += 1;
+        let reference = format!("mcp-{}", self.internal_errors);
+        let what = panic
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| panic.downcast_ref::<&str>().copied())
+            .unwrap_or("panic");
+        eprintln!("matyan mcp: internal error {reference}: {what}");
+        self.backend.reset_after_panic();
+        Error::internal(format!(
+            "internal error (log reference {reference}; see the server's stderr)"
+        ))
+    }
+
+    fn respond(&mut self, call: Call, client_name: Option<String>) -> (String, bool) {
         let client = self.client_name.clone().or(client_name);
         self.backend.start(client.as_deref());
         let full = call.full();
@@ -161,28 +194,15 @@ impl<B: Backend> Inner<B> {
         // "Now" is read before the operation, as the CLI twins do, so a fresh claim shows its
         // whole lease.
         let now = self.backend.now_ms();
-        let result = catch_unwind(AssertUnwindSafe(|| self.run(call)));
+        let result = match catch_unwind(AssertUnwindSafe(|| self.run(call))) {
+            Ok(r) => r,
+            Err(panic) => Err(self.internal(panic.as_ref())),
+        };
         // A sync (also the one of `sync_before_claim`) may start or end a state notice:
         // `sync_refused` after a refused fetch, `sync_stale` cleared by a fetch.
         if syncs && let Ok(s) = self.backend.status() {
             self.notices.state(&s);
         }
-        let result = match result {
-            Ok(r) => r,
-            Err(panic) => {
-                self.internal_errors += 1;
-                let reference = format!("mcp-{}", self.internal_errors);
-                let what = panic
-                    .downcast_ref::<String>()
-                    .map(String::as_str)
-                    .or_else(|| panic.downcast_ref::<&str>().copied())
-                    .unwrap_or("panic");
-                eprintln!("matyan mcp: internal error {reference}: {what}");
-                Err(Error::internal(format!(
-                    "internal error (log reference {reference}; see the server's stderr)"
-                )))
-            }
-        };
         let me = self.backend.actor_id().unwrap_or_default();
         let view = View::new(me, now).full(full);
         let (body, shown, is_error) = match &result {

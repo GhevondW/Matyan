@@ -132,19 +132,22 @@ impl EngineBackend {
     }
 
     /// Records what a write tells about this session (as the CLI's session file does).
+    ///
+    /// A claim this session no longer holds (another actor took it over or released it, or its
+    /// lease ran out) stays in the session: [`Engine::collect_notices`], which runs after the
+    /// call, reports it (`claim_lost`, `lease_expired`) and then forgets it. Forgetting it here
+    /// would drop that notice whenever the first call after the loss is a write to the ticket.
     fn record_write(&mut self, w: &WriteDto, ticket: &matyan_engine::dto::Ticket) {
         let me = self.session.actor.clone();
-        let wrote = w.change.is_some();
-        if wrote {
+        if w.change.is_some() {
             self.session.record_write(&ticket.id);
         }
-        match &ticket.claim {
-            Some(c) if c.actor == me && c.active => {
-                let lease = self.session.claims.get(&ticket.id).map_or(0, |s| s.lease_s);
-                self.session.record_claim(&ticket.id, &c.since, lease);
-            }
-            _ if wrote => self.session.record_release(&ticket.id),
-            _ => {}
+        if let Some(c) = &ticket.claim
+            && c.actor == me
+            && c.active
+        {
+            let lease = self.session.claims.get(&ticket.id).map_or(0, |s| s.lease_s);
+            self.session.record_claim(&ticket.id, &c.since, lease);
         }
     }
 
@@ -180,8 +183,15 @@ fn set_edits(v: &Option<Vec<String>>) -> Vec<SetEdit> {
     v.iter().flatten().map(|s| SetEdit::parse(s)).collect()
 }
 
-/// A warning as the CLI writes it (`matyan --compact`): `! <kind> <subject>: <message>`.
+/// A warning as a notice line: `! <kind> <subject>: <message>`. A message that already starts
+/// with `<kind> <subject>:` (`view_rejected <id>: <field> <value> not applied (<reason>)`,
+/// mcp.md 4.5) is the whole notice and is sent as it is, so its kind isn't written twice.
 fn warning_line(w: &matyan_engine::Warning) -> String {
+    if let Some(s) = &w.subject
+        && w.message.starts_with(&format!("{} {s}:", w.kind))
+    {
+        return format!("! {}", w.message);
+    }
     match &w.subject {
         Some(s) if !w.message.contains(s.as_str()) => format!("! {} {s}: {}", w.kind, w.message),
         _ => format!("! {}: {}", w.kind, w.message),
@@ -520,6 +530,11 @@ impl Backend for EngineBackend {
                 line: warning_line(w),
             })
             .collect();
+        // While the data is invalid nothing folded from it is served (mcp.md section 3.1),
+        // event notices included: they come once the data is fixed.
+        if !e.blocked_files().is_empty() {
+            return out;
+        }
         let view = compact::View::new(e.actor_id(), e.now_ms());
         if let Ok(ns) = e.collect_notices(&mut self.session) {
             out.extend(ns.iter().map(|n| NoticeLine {
@@ -528,6 +543,13 @@ impl Backend for EngineBackend {
             }));
         }
         out
+    }
+
+    fn reset_after_panic(&mut self) {
+        // The engine may have stopped inside an operation: it would keep the project write
+        // lock, and skip the refresh, the view ingestion and the validity check of every later
+        // one. Open the project again on the next call; the actor and the session stay.
+        self.engine = None;
     }
 
     fn context(&mut self) -> Result<ContextResource, Error> {

@@ -100,4 +100,9 @@ pub trait Backend: Send + 'static {
 
     /// The project context (mcp.md section 7).
     fn context(&mut self) -> Result<ContextResource, Error>;
+
+    /// Called after a tool call panicked (it was answered with `E_INTERNAL`): drops what the
+    /// panic may have left half-updated, so the next call starts clean. The session (its actor
+    /// and what it was told) is kept.
+    fn reset_after_panic(&mut self) {}
 }
