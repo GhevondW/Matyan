@@ -1,0 +1,1 @@
+{"actor":{"kind":"agent","machine":"ghevonds-macbook-air","name":"claude-code","session":"dogfood1"},"hlc":"2026-12-20T00:47:31.534Z/0","ops":[{"body":"M5 checkpoint: demo/m5.sh passes; this repository is tracked by Matyan since commit e220d97.","kind":"comment","t":"note","ticket":"mt-3fnnb"}],"replica":"aka51j379a","seen":{},"v":1}
