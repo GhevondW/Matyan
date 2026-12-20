@@ -3,27 +3,14 @@
 //! was delivered), in the order of the table, at most 10 per response with the rest held for the
 //! next call.
 
+use matyan_engine::HeldNotice;
+
 use crate::backend::{NoticeLine, ProjectStatus};
 use crate::format;
 
 /// The kinds of mcp.md section 4.5, in the order notices are sent. Other kinds (engine
 /// warnings such as `clock_skew`) come after them, in arrival order.
-pub const ORDER: [&str; 10] = [
-    "untrusted",
-    "sync_refused",
-    "claim_lost",
-    "lease_expired",
-    "conflict",
-    "changed",
-    "answered",
-    "view_rejected",
-    "sync_failed",
-    "sync_stale",
-];
-
-fn rank(kind: &str) -> usize {
-    ORDER.iter().position(|k| *k == kind).unwrap_or(ORDER.len())
-}
+pub use matyan_engine::notices::NOTICE_ORDER as ORDER;
 
 /// The notices queued for one session.
 #[derive(Debug, Clone, Default)]
@@ -83,17 +70,24 @@ impl NoticeQueue {
     }
 
     /// The notice lines of this response: in table order, at most 10, then
-    /// `! more: <n> notices held for the next call` when more are queued.
+    /// `! more: <n> notices held for the next call` when more are queued (the engine's
+    /// [`matyan_engine::arrange_notices`], which the CLI uses too).
     pub fn take(&mut self) -> Vec<String> {
-        self.pending.sort_by_key(|n| rank(&n.kind));
-        let rest = self
-            .pending
-            .split_off(self.pending.len().min(format::limits::NOTICES));
-        let send = std::mem::replace(&mut self.pending, rest);
-        let mut lines: Vec<String> = send.into_iter().map(|n| n.line).collect();
-        if !self.pending.is_empty() {
-            lines.push(format::notices_held(self.pending.len()));
-        }
+        let pending: Vec<HeldNotice> = std::mem::take(&mut self.pending)
+            .into_iter()
+            .map(|n| HeldNotice {
+                kind: n.kind,
+                line: n.line,
+            })
+            .collect();
+        let (lines, held) = matyan_engine::arrange_notices(pending);
+        self.pending = held
+            .into_iter()
+            .map(|n| NoticeLine {
+                kind: n.kind,
+                line: n.line,
+            })
+            .collect();
         lines
     }
 

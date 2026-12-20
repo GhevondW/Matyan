@@ -108,7 +108,7 @@ pub enum Command {
     Status(StatusArgs),
     /// The terminal UI: board, ticket detail, inbox and conflict review.
     Ui(UiArgs),
-    /// The MCP server (milestone M2).
+    /// The MCP server for agents, over stdio (one agent session and project per process).
     Mcp(Rest),
     /// Import tasks/*.md files as tickets.
     Import(crate::import::ImportArgs),
@@ -130,7 +130,9 @@ pub struct UiArgs {
     pub ticket: Option<String>,
 }
 
-/// Arguments of a command that is not implemented yet.
+/// `matyan mcp` takes no arguments of its own: the project comes from the global flags
+/// (`--project`, `-C`) and the environment, as for every command (cli.md 6.26). Anything
+/// after it is accepted and ignored, so an MCP client's extra arguments don't stop it.
 #[derive(Debug, Args)]
 pub struct Rest {
     #[arg(trailing_var_arg = true, allow_hyphen_values = true, hide = true)]

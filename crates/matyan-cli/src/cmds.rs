@@ -581,20 +581,32 @@ fn show(ctx: &mut Ctx, a: &ShowArgs) -> Result<Output> {
             if !["all", "last", "none"].contains(&notes) {
                 return Err(Error::arg("--notes takes all, last or none"));
             }
+            let mut shown = compact::Shown::default();
+            shown.g_block(&view, &t);
             Output::new(json!({"ticket": t}), human::show_ticket(&t, notes))
                 .compact(compact::g_block(&view, &t))
                 .quiet(t.ticket.id.clone())
+                .shown(shown)
         }
-        GetResult::Conflict(c) => Output::new(json!({"conflict": c}), human::show_conflict(&c))
-            .compact(compact::conflict_detail(&view, &c, false)),
+        GetResult::Conflict(c) => {
+            let mut shown = compact::Shown::default();
+            shown.conflicts([c.as_ref()]);
+            Output::new(json!({"conflict": c}), human::show_conflict(&c))
+                .compact(compact::conflict_detail(&view, &c, false))
+                .shown(shown)
+        }
         GetResult::Ask(q) => {
-            Output::new(json!({"ask": q}), human::show_ask(&q)).compact(compact::q_line(
-                &View {
-                    full: true,
-                    ..view.clone()
-                },
-                &q,
-            ))
+            let mut shown = compact::Shown::default();
+            shown.asks(std::slice::from_ref(q.as_ref()));
+            Output::new(json!({"ask": q}), human::show_ask(&q))
+                .compact(compact::q_line(
+                    &View {
+                        full: true,
+                        ..view.clone()
+                    },
+                    &q,
+                ))
+                .shown(shown)
         }
     })
 }
@@ -719,11 +731,17 @@ fn update(ctx: &mut Ctx, a: &UpdateArgs) -> Result<Output> {
     for c in &r.write.new_conflicts {
         h.push_str(&format!("new conflict {}\n", human::conflict_line(c)));
     }
-    Ok(
-        Output::new(json!({"write": r.write, "ticket": r.ticket}), h)
-            .compact(compact::update(&view, &r))
-            .quiet(id),
-    )
+    let mut shown = compact::Shown::default();
+    shown.conflicts(&r.write.new_conflicts);
+    let mut out = Output::new(json!({"write": r.write, "ticket": r.ticket}), h)
+        .compact(compact::update(&view, &r))
+        .quiet(id.clone())
+        .shown(shown);
+    // The session's own description write is its new base (mcp.md 3.6).
+    if r.desc_head.is_some() {
+        out = out.desc_base(id, r.desc_head.clone());
+    }
+    Ok(out)
 }
 
 fn update_edit(ctx: &mut Ctx, a: &UpdateArgs) -> Result<Output> {
@@ -817,11 +835,16 @@ fn next(ctx: &mut Ctx, a: &NextArgs) -> Result<Output> {
             .as_ref()
             .map(|c| to_json!(&c.write))
             .unwrap_or(Value::Null);
+        let mut shown = compact::Shown::default();
+        if let Some(t) = &r.ticket {
+            shown.g_block(&view, t);
+        }
         return Ok(Output::new(
             json!({"write": write, "ticket": r.ticket, "ready": r.ready}),
             h,
         )
         .compact(compact::next_claim(&view, &r))
+        .shown(shown)
         .quiet(
             r.ticket
                 .as_ref()
@@ -1185,6 +1208,7 @@ fn resume(ctx: &mut Ctx, a: &ResumeArgs) -> Result<Output> {
     let q = ResumeQuery {
         limit: a.limit.unwrap_or(10),
         context: !a.no_context,
+        full: a.full,
     };
     let view = ctx.view(a.full)?;
     let r = ctx.engine()?.resume(&q)?;
@@ -1194,12 +1218,20 @@ fn resume(ctx: &mut Ctx, a: &ResumeArgs) -> Result<Output> {
         .iter()
         .map(|h| json!({"ticket": h.ticket, "claim_state": h.claim_state, "handoff": h.handoff}))
         .collect();
-    Ok(Output::new(
+    let mut shown = compact::Shown::default();
+    shown.resume(&view, &r);
+    let mut out = Output::new(
         json!({"actor": r.actor, "project": r.project, "trusted": r.trusted, "held": held,
                "asks": r.asks, "conflicts": r.conflicts, "context": r.context}),
         human::resume(&r, now),
     )
-    .compact(compact::resume(&view, &r)))
+    .compact(compact::resume(&view, &r))
+    .shown(shown);
+    // Full detail shows the descriptions: their heads become the session's bases.
+    for t in r.held.iter().filter_map(|h| h.full.as_deref()) {
+        out = out.desc_base(t.ticket.id.clone(), t.desc_head.clone());
+    }
+    Ok(out)
 }
 
 fn prime(ctx: &mut Ctx, a: &PrimeArgs) -> Result<Output> {
@@ -1238,6 +1270,7 @@ fn prime(ctx: &mut Ctx, a: &PrimeArgs) -> Result<Output> {
     let resume = e.resume(&ResumeQuery {
         limit: 3,
         context: !a.no_context,
+        full: false,
     })?;
     let next = e.next(&NextQuery {
         limit: 3,

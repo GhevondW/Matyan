@@ -57,6 +57,11 @@ pub struct Output {
     pub quiet: Option<String>,
     /// The exit code (0 unless the command says otherwise, as `doctor` does).
     pub exit: i32,
+    /// What the compact body showed (conflicts, answered asks): delivered, so not notified
+    /// again (mcp.md 4.5).
+    pub shown: matyan_engine::compact::Shown,
+    /// Description heads the session now has as bases (mcp.md 3.6), by ticket.
+    pub desc_bases: Vec<(String, Option<String>)>,
 }
 
 impl Output {
@@ -74,7 +79,19 @@ impl Output {
             compact: None,
             quiet: None,
             exit: 0,
+            shown: Default::default(),
+            desc_bases: Vec::new(),
         }
+    }
+
+    pub fn shown(mut self, shown: matyan_engine::compact::Shown) -> Self {
+        self.shown = shown;
+        self
+    }
+
+    pub fn desc_base(mut self, ticket: impl Into<String>, head: Option<String>) -> Self {
+        self.desc_bases.push((ticket.into(), head));
+        self
     }
 
     pub fn compact(mut self, text: impl Into<String>) -> Self {
@@ -122,7 +139,7 @@ fn print_stdout(text: &str) {
 }
 
 /// A notice line of mcp.md 4.5: `! <kind>[ <subject>]: <text>`.
-fn notice_line(n: &NoticeOut) -> String {
+pub fn notice_line(n: &NoticeOut) -> String {
     if let Some(l) = &n.line {
         return l.clone();
     }
@@ -147,16 +164,11 @@ pub fn print_ok(format: Format, quiet: bool, notices: &[NoticeOut], out: &Output
             print_stdout(&format!("{}\n", Value::Object(m)));
         }
         Format::Compact => {
+            // The notices come arranged (order, cap, held line) by main.rs.
             let mut text = String::new();
-            for n in notices.iter().take(10) {
+            for n in notices {
                 text.push_str(&notice_line(n));
                 text.push('\n');
-            }
-            if notices.len() > 10 {
-                text.push_str(&format!(
-                    "! more: {} notices held for the next call\n",
-                    notices.len() - 10
-                ));
             }
             text.push_str(out.compact.as_deref().unwrap_or(&out.human));
             print_stdout(&text);

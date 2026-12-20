@@ -122,6 +122,122 @@ pub struct ConflictDto {
     pub result: Option<String>,
     pub resolved: bool,
     pub resolved_by: Option<ResolvedByDto>,
+    /// Kind `field`: the field's value on the ticket now. A resolution may have set another
+    /// value than `result`'s, and a later write may have changed it. Additive.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub now: Option<Value>,
+    /// The detail of mcp.md 5.2, filled only when one conflict is read (`get`, `show`).
+    /// Additive.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<Box<ConflictDetail>>,
+}
+
+impl ConflictDto {
+    /// The human's one-line form (cli.md sections 6.12 and 8): `<cf>  <ticket>  <what>  <body>`,
+    /// for a field conflict `3 (ours, laptop) vs 1 (theirs, desk); now 1`, where `now` is the
+    /// ticket's value now.
+    pub fn human_line(&self) -> String {
+        let c = self;
+        if c.kind == "cycle" {
+            let mut m = c.members.clone().unwrap_or_default();
+            if let Some(f) = m.first().cloned() {
+                m.push(f);
+            }
+            return format!("{}  {}  cycle  {}", c.id, c.ticket, m.join(" -> "));
+        }
+        let machine = |actor: &str| actor.split('/').next().unwrap_or(actor).to_string();
+        let side = |cand: &CandidateDto| {
+            format!(
+                "({}, {})",
+                if cand.ours { "ours" } else { "theirs" },
+                machine(&cand.actor)
+            )
+        };
+        let value_text = |v: Option<&Value>| match v {
+            None | Some(Value::Null) => "null".to_string(),
+            Some(Value::String(s)) => s.clone(),
+            Some(other) => other.to_string(),
+        };
+        let what = c.field.clone().unwrap_or_else(|| match c.kind.as_str() {
+            "desc" => "description".into(),
+            k => k.to_string(),
+        });
+        let body = match c.kind.as_str() {
+            "field" => {
+                let parts: Vec<String> = c
+                    .candidates
+                    .iter()
+                    .map(|cand| format!("{} {}", value_text(cand.value.as_ref()), side(cand)))
+                    .collect();
+                // The ticket's value now: a resolution may have set another one than the
+                // candidate the fold kept.
+                let now = match &c.now {
+                    Some(v) => value_text(Some(v)),
+                    None => c
+                        .result
+                        .as_ref()
+                        .and_then(|r| c.candidates.iter().find(|x| &x.op == r))
+                        .map(|x| value_text(x.value.as_ref()))
+                        .unwrap_or_default(),
+                };
+                format!("{}; now {now}", parts.join(" vs "))
+            }
+            "desc" => {
+                let parts: Vec<String> = c.candidates.iter().map(side).collect();
+                format!("overlapping edits {}; now merged", parts.join(" vs "))
+            }
+            "claim" => {
+                let parts: Vec<String> = c
+                    .candidates
+                    .iter()
+                    .map(|cand| format!("{} {}", cand.actor, side(cand)))
+                    .collect();
+                format!("concurrent claims {}", parts.join(" vs "))
+            }
+            "delete" => "deleted while edited elsewhere".into(),
+            "create" => "two tickets created with one ID; merged".into(),
+            _ => String::new(),
+        };
+        let resolved = match &c.resolved_by {
+            Some(r) => format!(
+                "  (resolved by {}{})",
+                r.actor,
+                r.choice
+                    .as_ref()
+                    .map(|c| format!(", {c}"))
+                    .unwrap_or_default()
+            ),
+            None => String::new(),
+        };
+        format!("{}  {}  {what}  {body}{resolved}", c.id, c.ticket)
+    }
+}
+
+/// What `get` of one conflict shows besides its C-line (mcp.md 5.2).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct ConflictDetail {
+    /// The ticket is deleted now (the result of a `delete` conflict).
+    pub deleted: bool,
+    /// Kind `desc`: the overlapping hunks of the two versions against their common base, in
+    /// order.
+    pub hunks: Vec<HunkDto>,
+    /// Kind `desc`: the ID of the `revision` note that holds the text that lost the overlapping
+    /// hunks (`rev:<change ID>`), if the ticket has it.
+    pub revision_note: Option<String>,
+    /// Kind `desc`: each candidate's version text (format.md 8.5 `versions[...]`), in label
+    /// order, as `[label, text]`.
+    pub texts: Vec<(String, String)>,
+}
+
+/// One overlapping hunk of a description conflict.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct HunkDto {
+    /// The line of the merged description where the hunk starts, counted from 1.
+    pub line: usize,
+    /// The base's lines, without their line feeds.
+    pub base: Vec<String>,
+    /// Each candidate's lines, in label order (`a`, then `b`).
+    pub sides: Vec<Vec<String>>,
 }
 
 /// An answer to an ask.

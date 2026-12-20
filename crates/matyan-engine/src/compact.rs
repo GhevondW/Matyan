@@ -100,6 +100,16 @@ fn json(v: &serde_json::Value) -> String {
 
 /// The T-line.
 pub fn t_line(v: &View, t: &Ticket) -> String {
+    t_line_with(v, t, false)
+}
+
+/// The T-line of a stale ticket in `next` (active, no valid claim): the flag `stale` before
+/// `deleted` (mcp.md 4.3).
+pub fn t_line_stale(v: &View, t: &Ticket) -> String {
+    t_line_with(v, t, true)
+}
+
+fn t_line_with(v: &View, t: &Ticket, stale: bool) -> String {
     let mut flags = Vec::new();
     if let Some(c) = &t.claim
         && c.active
@@ -114,6 +124,9 @@ pub fn t_line(v: &View, t: &Ticket) -> String {
     }
     if t.open_asks > 0 {
         flags.push(format!("ask:{}", t.open_asks));
+    }
+    if stale {
+        flags.push("stale".into());
     }
     if t.deleted {
         flags.push("deleted".into());
@@ -188,6 +201,7 @@ pub fn meta_line(v: &View, t: &Ticket) -> String {
         "fields",
         t.fields
             .iter()
+            .filter(|(k, _)| k.as_str() != "import")
             .map(|(k, val)| format!("{k}:{}", json(val)))
             .collect::<Vec<_>>()
             .join(","),
@@ -566,9 +580,10 @@ pub fn next(v: &View, r: &NextResult) -> String {
         }
     }
     for t in &r.stale {
-        let mut l = t_line(v, t);
-        l = l.replacen(&format!("{} ", t.id), &format!("{} stale ", t.id), 1);
-        lines.push(l);
+        lines.push(t_line_stale(v, t));
+        if v.full {
+            lines.push(format!("  {}", meta_line(v, t)));
+        }
     }
     lines.join("\n")
 }
@@ -666,7 +681,11 @@ pub fn resume(v: &View, r: &ResumeResult) -> String {
         lines.push(format!("held {}:", r.held.len()));
     }
     for h in &r.held {
-        lines.push(t_line(v, &h.ticket));
+        let gblock = h.full.as_deref().filter(|_| v.full);
+        match gblock {
+            Some(t) => lines.push(g_block(v, t)),
+            None => lines.push(t_line(v, &h.ticket)),
+        }
         let state = match h.claim_state.as_str() {
             "held" => {
                 let left = h
@@ -695,6 +714,9 @@ pub fn resume(v: &View, r: &ResumeResult) -> String {
             },
         };
         lines.push(format!("  {state}"));
+        if gblock.is_some() {
+            continue;
+        }
         if let Some(n) = &h.handoff {
             for l in note(v, n, 400).lines() {
                 lines.push(format!("  {l}"));
@@ -708,19 +730,25 @@ pub fn resume(v: &View, r: &ResumeResult) -> String {
         }
     }
     if !r.conflicts.is_empty() {
+        let max = if v.full { usize::MAX } else { 10 };
         lines.push(format!("conflicts {}:", r.conflicts.len()));
-        for c in r.conflicts.iter().take(10) {
+        for c in r.conflicts.iter().take(max) {
             lines.push(c_line(v, c, false));
         }
-        if r.conflicts.len() > 10 {
-            lines.push(format!("+{} more", r.conflicts.len() - 10));
+        if r.conflicts.len() > max {
+            lines.push(format!("+{} more", r.conflicts.len() - max));
         }
     }
     if !r.trusted {
         lines.push("context: withheld (project not trusted)".into());
-    } else if let Some(c) = &r.context {
+    } else if let Some(c) = r
+        .context
+        .as_deref()
+        .map(str::trim)
+        .filter(|c| !c.is_empty())
+    {
         lines.push(format!("context ({} chars):", c.chars().count()));
-        lines.push(c.trim_end_matches('\n').to_string());
+        lines.push(c.to_string());
     }
     for (t, s) in &r.other_sessions {
         lines.push(format!(
@@ -732,64 +760,261 @@ pub fn resume(v: &View, r: &ResumeResult) -> String {
     lines.join("\n")
 }
 
-/// A conflict in detail (`get` of a conflict).
+/// Lines of one side of a hunk in `get` of a conflict, cut at this many characters (compact).
+const HUNK_LINE: usize = 60;
+/// Lines per side of a hunk (compact).
+const HUNK_LINES: usize = 6;
+/// Hunks of a description conflict (compact).
+const HUNKS: usize = 3;
+
+/// One side of an overlapping hunk: `  <label>| <line>`, at most 6 lines (compact), the 6th
+/// then `... +<n> more lines`; `(no lines)` for an empty side.
+fn hunk_side(v: &View, out: &mut Vec<String>, label: &str, lines: &[String]) {
+    let prefix = format!("  {label:<4}|");
+    if lines.is_empty() {
+        out.push(format!("{prefix} (no lines)"));
+        return;
+    }
+    let cut_at = if v.full || lines.len() <= HUNK_LINES {
+        lines.len()
+    } else {
+        HUNK_LINES - 1
+    };
+    for l in &lines[..cut_at] {
+        let l = if v.full { l.clone() } else { cut(l, HUNK_LINE) };
+        if l.is_empty() {
+            out.push(prefix.clone());
+        } else {
+            out.push(format!("{prefix} {l}"));
+        }
+    }
+    if cut_at < lines.len() {
+        out.push(format!("{prefix} ... +{} more lines", lines.len() - cut_at));
+    }
+}
+
+/// The choices line of `get` of a conflict (mcp.md 5.2).
+fn choices(c: &ConflictDto) -> String {
+    match c.kind.as_str() {
+        "claim" => return "keep | dismiss".into(),
+        "create" => return "keep | edit".into(),
+        _ => {}
+    }
+    let ours: Vec<&str> = c
+        .candidates
+        .iter()
+        .filter(|x| x.ours)
+        .map(|x| x.label.as_str())
+        .collect();
+    let theirs: Vec<&str> = c
+        .candidates
+        .iter()
+        .filter(|x| !x.ours)
+        .map(|x| x.label.as_str())
+        .collect();
+    let mut parts = vec!["keep".to_string()];
+    let mut covered: Vec<&str> = Vec::new();
+    if let [o] = ours.as_slice() {
+        parts.push(format!("ours ({o})"));
+        covered.push(o);
+    }
+    if let [t] = theirs.as_slice() {
+        parts.push(format!("theirs ({t})"));
+        covered.push(t);
+    }
+    let rest: Vec<&str> = c
+        .candidates
+        .iter()
+        .map(|x| x.label.as_str())
+        .filter(|l| !covered.contains(l))
+        .collect();
+    if !rest.is_empty() {
+        parts.push(format!("pick ({})", rest.join(", ")));
+    }
+    parts.push("edit".into());
+    parts.join(" | ")
+}
+
+/// A conflict in detail (`get` of a conflict, mcp.md 5.2): its C-line; for `field` one line per
+/// candidate with its full value; for `desc` the overlapping hunks and the revision note (full
+/// detail adds both versions' texts); then the choices and a ready-to-use `update` call.
+/// `deleted` is whether the ticket is deleted now, when the conflict has no `detail`.
 pub fn conflict_detail(v: &View, c: &ConflictDto, deleted: bool) -> String {
+    let deleted = c.detail.as_ref().map_or(deleted, |d| d.deleted);
     let mut lines = vec![c_line(v, c, deleted)];
     if c.kind == "cycle" {
         lines.push("remove a dependency to break the cycle: update deps [\"-<id>\"]".into());
         return lines.join("\n");
     }
-    for cand in &c.candidates {
-        let value = match &cand.value {
-            Some(val) => json(val),
-            None => c.kind.clone(),
-        };
-        lines.push(format!(
-            "  {}{} {} by {} {} ({})",
-            cand.label,
-            if cand.ours { "*" } else { "" },
-            value,
-            v.actor(&cand.actor),
-            v.time(&cand.hlc),
-            cand.op
-        ));
+    match (c.kind.as_str(), &c.detail) {
+        ("field", _) => {
+            for cand in &c.candidates {
+                lines.push(format!(
+                    "  {}{} {} by {} {}",
+                    cand.label,
+                    if cand.ours { "*" } else { "" },
+                    json(cand.value.as_ref().unwrap_or(&serde_json::Value::Null)),
+                    v.actor(&cand.actor),
+                    v.time(&cand.hlc)
+                ));
+            }
+        }
+        ("desc", Some(d)) => {
+            let labels: Vec<&str> = c.candidates.iter().map(|x| x.label.as_str()).collect();
+            let first = labels.first().copied().unwrap_or("a");
+            let last = labels.last().copied().unwrap_or("b");
+            let n = d.hunks.len();
+            let max = if v.full { usize::MAX } else { HUNKS };
+            for (i, h) in d.hunks.iter().take(max).enumerate() {
+                lines.push(format!("overlap {} of {n}, near line {}:", i + 1, h.line));
+                hunk_side(v, &mut lines, "base", &h.base);
+                for (k, side) in h.sides.iter().enumerate() {
+                    let label = if k == 0 { first } else { last };
+                    hunk_side(v, &mut lines, label, side);
+                }
+            }
+            if n > max {
+                lines.push(format!("+{} more hunks", n - max));
+            }
+            let held = format!(
+                "the description now holds {last}'s hunk{}",
+                if n == 1 { "" } else { "s" }
+            );
+            match &d.revision_note {
+                Some(note) => {
+                    lines.push(format!("{held}; {first}'s full text is note {note}"));
+                }
+                None if n > 0 => lines.push(held),
+                None => {}
+            }
+            if v.full {
+                for (label, text) in &d.texts {
+                    lines.push(format!("--- version {label}"));
+                    lines.push(text.trim_end_matches('\n').to_string());
+                }
+            }
+        }
+        _ => {}
     }
     if c.resolved {
         return lines.join("\n");
     }
-    let choices = match c.kind.as_str() {
-        "claim" => "keep | dismiss".to_string(),
-        "create" => "keep | dismiss | edit".to_string(),
-        _ => {
-            let ours: Vec<&str> = c
-                .candidates
-                .iter()
-                .filter(|x| x.ours)
-                .map(|x| x.label.as_str())
-                .collect();
-            let theirs: Vec<&str> = c
-                .candidates
-                .iter()
-                .filter(|x| !x.ours)
-                .map(|x| x.label.as_str())
-                .collect();
-            let mut s = "keep".to_string();
-            if ours.len() == 1 {
-                s.push_str(&format!(" | ours ({})", ours[0]));
-            }
-            if theirs.len() == 1 {
-                s.push_str(&format!(" | theirs ({})", theirs[0]));
-            }
-            s.push_str(" | pick <label> | edit | dismiss");
-            s
-        }
-    };
-    lines.push(format!("choices: {choices}"));
+    lines.push(format!("choices: {}", choices(c)));
     lines.push(format!(
         "hint: update {{\"id\":\"{}\",\"resolve\":[\"{}\"],\"choice\":\"keep\"}}",
         c.ticket, c.id
     ));
     lines.join("\n")
+}
+
+/// `! untrusted: ...` (mcp.md 4.5).
+pub fn untrusted_line(project: &str, manifest_dir: &str) -> String {
+    format!(
+        "! untrusted: project {project} is not trusted on this machine; writes and the project \
+         context are disabled. Ask the human to run \"matyan trust\" in {manifest_dir}."
+    )
+}
+
+/// `! sync_refused: ...` (mcp.md 4.5).
+pub fn sync_refused_line(invalid: usize) -> String {
+    format!(
+        "! sync_refused: the last fetch brought {invalid} invalid change files; nothing was \
+         merged and local data is safe. Ask the human to run \"matyan doctor\"."
+    )
+}
+
+/// `! sync_stale: ...` (mcp.md 4.5): `last fetch <dur> ago`, or `no fetch yet`.
+pub fn sync_stale_line(last_fetch_age_ms: Option<u64>, not_pushed: u64) -> String {
+    let when = match last_fetch_age_ms {
+        Some(ms) => format!("last fetch {} ago", format_dur(ms)),
+        None => "no fetch yet".into(),
+    };
+    format!(
+        "! sync_stale: {when}; {not_pushed} local changes not pushed. Call sync when convenient."
+    )
+}
+
+/// `! sync_failed: ...` (mcp.md 4.5).
+pub fn sync_failed_line(reason: &str) -> String {
+    format!("! sync_failed: {reason}; your claim is local only until the next sync.")
+}
+
+/// The line that ends a response's notices when more are queued than it sends.
+pub fn notices_held_line(n: usize) -> String {
+    format!("! more: {n} notices held for the next call")
+}
+
+/// What a response body showed: unresolved conflicts as C-lines and answered asks as Q-lines.
+/// They count as delivered notices (mcp.md 4.5).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Shown {
+    pub conflicts: std::collections::BTreeSet<String>,
+    /// Ask op IDs.
+    pub answered: std::collections::BTreeSet<String>,
+}
+
+impl Shown {
+    /// The unresolved conflicts a G-block shows (at most 5 in compact), and in full detail its
+    /// answered asks.
+    pub fn g_block(&mut self, v: &View, t: &TicketFull) {
+        let max = if v.full { usize::MAX } else { 5 };
+        self.conflicts.extend(
+            t.conflicts
+                .iter()
+                .filter(|c| !c.resolved)
+                .take(max)
+                .map(|c| c.id.clone()),
+        );
+        if v.full {
+            self.asks(&t.asks);
+        }
+    }
+
+    /// The answered asks among `asks`.
+    pub fn asks(&mut self, asks: &[AskDto]) {
+        self.answered.extend(
+            asks.iter()
+                .filter(|a| a.answer.is_some())
+                .map(|a| a.id.clone()),
+        );
+    }
+
+    /// The unresolved conflicts among `cs`.
+    pub fn conflicts<'a>(&mut self, cs: impl IntoIterator<Item = &'a ConflictDto>) {
+        self.conflicts
+            .extend(cs.into_iter().filter(|c| !c.resolved).map(|c| c.id.clone()));
+    }
+
+    /// What `resume` shows: its first 10 conflicts (all in full detail), the answered asks,
+    /// and in full detail the tickets' G-blocks.
+    pub fn resume(&mut self, v: &View, r: &ResumeResult) {
+        let max = if v.full { usize::MAX } else { 10 };
+        self.conflicts(r.conflicts.iter().take(max));
+        self.asks(&r.asks);
+        if v.full {
+            for h in &r.held {
+                if let Some(t) = &h.full {
+                    self.g_block(v, t);
+                }
+            }
+        }
+    }
+
+    /// What a sync report shows: its first 5 new conflicts.
+    pub fn sync(&mut self, r: &crate::sync::SyncReport) {
+        self.conflicts(r.new_conflicts.iter().take(5));
+    }
+
+    /// What an error shows: the current G-block of `E_STALE` (compact).
+    pub fn error(&mut self, v: &View, e: &Error) {
+        if let Some(t) = &e.current {
+            let compact = View {
+                full: false,
+                ..v.clone()
+            };
+            self.g_block(&compact, t);
+        }
+    }
 }
 
 /// An event notice line of mcp.md 4.5, with its `! ` prefix.

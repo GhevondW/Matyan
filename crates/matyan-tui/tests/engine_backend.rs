@@ -104,6 +104,18 @@ impl Project {
     }
 }
 
+/// Every change file of the project, sorted.
+fn change_files(p: &Project) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = matyan_store::changes::list_ops(&p.data_dir())
+        .unwrap()
+        .files
+        .into_iter()
+        .map(|f| f.path)
+        .collect();
+    out.sort();
+    out
+}
+
 fn hlc_of(rev: &str) -> Hlc {
     rev.parse().unwrap()
 }
@@ -239,12 +251,26 @@ fn the_conflict_review_writes_through_the_engine() {
     assert_eq!(app.overlay_name(), Some("save"));
     let text = render_ascii(&app, 80, 24).join("\n");
     assert!(text.contains("set priority = 3"), "{text}");
-    // The engine takes one choice per change: ours and keep are two.
-    assert!(
-        text.contains("2 changes will be written (one per kind of choice):"),
-        "{text}"
-    );
+    // Ours on one conflict and keep on the other: one change (ui.md 6.4).
+    assert!(text.contains("One change will be written:"), "{text}");
+    let before = change_files(&p);
     enter(&mut app);
+    let after = change_files(&p);
+    assert_eq!(
+        after.len(),
+        before.len() + 1,
+        "exactly one change file is written"
+    );
+    let new: Vec<&PathBuf> = after.iter().filter(|f| !before.contains(f)).collect();
+    let change: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(new[0]).unwrap()).unwrap();
+    let kinds: Vec<&str> = change["ops"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| o["t"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds, ["set", "resolve", "resolve"], "{change}");
     // No conflicts left: the review closes.
     assert_eq!(app.screen(), ScreenKind::Board, "{:?}", app.toasts());
 
@@ -369,7 +395,7 @@ fn board_writes_and_answers_go_through_the_engine() {
     app.tick(matyan_tui::now_ms() + 2_500);
     let screen = render_ascii(&app, 80, 22).join("\n");
     assert!(screen.contains("Warn on clock skew everywhere"), "{screen}");
-    // Sync isn't in the engine yet: the box says so.
+    // dir: data has no sync: the box says so.
     press(&mut app, "s");
     let job = app.take_sync_job().unwrap();
     let r = job.run(&|_| {}).unwrap();

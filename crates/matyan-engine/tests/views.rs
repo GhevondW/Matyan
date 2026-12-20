@@ -72,7 +72,10 @@ fn views_are_generated_and_stable() {
     assert!(text.contains("assignee: null\n"));
     assert!(text.contains("claim: null\n"));
     assert!(text.contains("## Description\nBody line\n\n## Notes\n### "));
-    assert!(text.contains("laptop/alice comment\nA note\n"));
+    assert!(
+        text.contains("laptop/alice comment\n    A note\n"),
+        "{text}"
+    );
     let index = std::fs::read_to_string(e.views_dir().join("INDEX.md")).unwrap();
     assert!(index.contains(&format!("| [{id}]({id}.md) |")));
     assert!(e.views_dir().join(".generated.json").exists());
@@ -102,6 +105,53 @@ fn views_are_generated_and_stable() {
     assert!(!e.ticket(&id).unwrap().ticket.deleted);
     e.comment(&id, "regenerate", None).unwrap();
     assert!(path.exists());
+}
+
+#[test]
+fn note_bodies_that_look_like_headings_stay_in_the_notes() {
+    let f = Fixture::dir_mode();
+    let mut e = f.human();
+    let id = e
+        .create(&CreateRequest {
+            title: "Headings everywhere".into(),
+            description: Some("Intro\n## Notes\nThe description's own heading.\n".into()),
+            ..Default::default()
+        })
+        .unwrap()
+        .ticket
+        .id;
+    e.comment(&id, "## Notes\n## Description\n\n---\nnot a heading", None)
+        .unwrap();
+    let path = view_path(&e, &id);
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(
+        text.contains(" comment\n    ## Notes\n    ## Description\n\n    ---\n    not a heading\n"),
+        "{text}"
+    );
+    // The description ends at the last `## Notes` line: the section heading, not a note's.
+    let notes_at = text.rfind("\n## Notes\n").unwrap();
+    assert!(
+        text[notes_at..]
+            .lines()
+            .skip(2)
+            .all(|l| !l.starts_with("## ")),
+        "{text}"
+    );
+    // A hand edit of the description is read back exactly, with the notes untouched.
+    hand_edit(&path, |t| {
+        t.replacen(
+            "The description's own heading.\n",
+            "The description's own heading, edited.\n",
+            1,
+        )
+    });
+    e.list(&ListFilter::default()).unwrap();
+    let t = e.ticket(&id).unwrap();
+    assert_eq!(
+        t.description,
+        "Intro\n## Notes\nThe description's own heading, edited.\n"
+    );
+    assert_eq!(t.notes.len(), 1);
 }
 
 #[test]

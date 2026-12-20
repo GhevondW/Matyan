@@ -19,7 +19,13 @@ pub fn sync(ctx: &mut Ctx, a: &SyncArgs) -> Result<Output> {
     let e = ctx.engine()?;
     let view = View::new(e.actor_id(), e.now_ms());
     match e.sync(&opts) {
-        Ok(r) => Ok(Output::new(json!({"sync": r}), r.human_text()).compact(r.compact_text(&view))),
+        Ok(r) => {
+            let mut shown = matyan_engine::compact::Shown::default();
+            shown.sync(&r);
+            Ok(Output::new(json!({"sync": r}), r.human_text())
+                .compact(r.compact_text(&view))
+                .shown(shown))
+        }
         Err(err) => {
             if format == Format::Human
                 && let Some(r) = &err.sync

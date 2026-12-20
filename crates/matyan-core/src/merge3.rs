@@ -39,7 +39,54 @@ pub fn merge3_full(base: &str, ours: &str, theirs: &str) -> (String, bool) {
     merge_lines(&lines(base), &lines(ours), &lines(theirs))
 }
 
+/// One hunk where both sides changed the same base lines differently (merge3's overlap; the
+/// later side, `theirs`, won it).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Overlap<'t> {
+    /// The index of the hunk's first line in the merged text.
+    pub out_line: usize,
+    /// The index of the hunk's first line in the base.
+    pub base_line: usize,
+    pub base: Vec<&'t str>,
+    pub ours: Vec<&'t str>,
+    pub theirs: Vec<&'t str>,
+}
+
+/// The overlapping hunks of `merge3(base, ours, theirs)`, in order, as the same algorithm finds
+/// them. Past the cost bound the whole texts are one hunk.
+pub fn overlaps<'t>(base: &'t str, ours: &'t str, theirs: &'t str) -> Vec<Overlap<'t>> {
+    if ours == theirs || theirs == base || ours == base {
+        return Vec::new();
+    }
+    let (o, a, b) = (lines(base), lines(ours), lines(theirs));
+    let cost = o.len() as u64 * a.len().max(b.len()) as u64;
+    if cost > MAX_COST {
+        return vec![Overlap {
+            out_line: 0,
+            base_line: 0,
+            base: o,
+            ours: a,
+            theirs: b,
+        }];
+    }
+    let mut out = Vec::new();
+    walk(&o, &a, &b, |hunk| out.push(hunk));
+    out
+}
+
 fn merge_lines(o: &[&str], a: &[&str], b: &[&str]) -> (String, bool) {
+    let mut overlap = false;
+    let merged = walk(o, a, b, |_| overlap = true);
+    (merged, overlap)
+}
+
+/// The merge loop of section 8.5; `on_overlap` is called for each overlapping hunk.
+fn walk<'t>(
+    o: &[&'t str],
+    a: &[&'t str],
+    b: &[&'t str],
+    mut on_overlap: impl FnMut(Overlap<'t>),
+) -> String {
     // Compare lines as small integers: equal lines get equal IDs.
     let mut ids: HashMap<&str, u32> = HashMap::new();
     let oi = intern(&mut ids, o);
@@ -52,7 +99,6 @@ fn merge_lines(o: &[&str], a: &[&str], b: &[&str]) -> (String, bool) {
         .collect();
 
     let mut out: Vec<&str> = Vec::with_capacity(a.len().max(b.len()));
-    let mut overlap = false;
     let (mut x, mut y, mut z) = (0, 0, 0); // positions in O, A, B
     let mut ci = 0; // index into `common` of the smallest common key >= x
     loop {
@@ -80,12 +126,18 @@ fn merge_lines(o: &[&str], a: &[&str], b: &[&str]) -> (String, bool) {
         } else if ca == cb {
             out.extend_from_slice(&a[y..y2]); // both made the same change
         } else {
+            on_overlap(Overlap {
+                out_line: out.len(),
+                base_line: x,
+                base: o[x..x2].to_vec(),
+                ours: a[y..y2].to_vec(),
+                theirs: b[z..z2].to_vec(),
+            });
             out.extend_from_slice(&b[z..z2]); // overlap: the later one wins
-            overlap = true;
         }
         (x, y, z) = (x2, y2, z2);
     }
-    (out.concat(), overlap)
+    out.concat()
 }
 
 fn intern<'s>(ids: &mut HashMap<&'s str, u32>, lines: &[&'s str]) -> Vec<u32> {
@@ -166,6 +218,38 @@ mod tests {
             merge3(base, "one\n2\nthree\n", "one\nTWO\nthree\n"),
             ("one\nTWO\nthree\n".to_string(), true)
         );
+    }
+
+    #[test]
+    fn overlaps_are_the_hunks_theirs_won() {
+        let base = "intro\n- [ ] step\nmiddle\nend\n";
+        let ours = "intro\n- [x] step\nmiddle\nend, ours\n";
+        let theirs = "intro\n- [ ] step, twice\nmiddle\nend\n";
+        let h = overlaps(base, ours, theirs);
+        assert_eq!(
+            h,
+            vec![Overlap {
+                out_line: 1,
+                base_line: 1,
+                base: vec!["- [ ] step\n"],
+                ours: vec!["- [x] step\n"],
+                theirs: vec!["- [ ] step, twice\n"],
+            }]
+        );
+        assert!(overlaps(base, ours, base).is_empty());
+        assert!(overlaps(base, "intro\n", "intro\n").is_empty());
+        let texts = ["", "a\n", "a\nb\n", "b\na\n", "a\nb", "x\na\nb\n"];
+        for base in texts {
+            for ours in texts {
+                for theirs in texts {
+                    assert_eq!(
+                        !overlaps(base, ours, theirs).is_empty(),
+                        merge3(base, ours, theirs).1,
+                        "{base:?} {ours:?} {theirs:?}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

@@ -371,7 +371,12 @@ fn every_m1_command_in_json() {
         o.stdout
     );
     assert!(o.stdout.contains("held 1:"));
-    assert!(o.stdout.contains("context (15 chars):\nRun the tests."));
+    // The count is of the trimmed context (mcp.md 5.10).
+    assert!(
+        o.stdout.contains("context (14 chars):\nRun the tests."),
+        "{}",
+        o.stdout
+    );
     let o = t.agent("claude-code", "s9", &["prime"]);
     assert!(
         o.stdout

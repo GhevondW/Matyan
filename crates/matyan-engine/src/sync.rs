@@ -151,7 +151,9 @@ pub struct RejectedPath {
     /// `modified`, `deleted`, `type changed`, `symlink`, `submodule`, or a validation code
     /// such as `not_canonical`, `id_mismatch`, `bad_path`, `unsupported_version`.
     pub reason: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    /// More about the reason; `""` when there is nothing more (always present in JSON,
+    /// cli.md 5.1).
+    #[serde(default)]
     pub detail: String,
 }
 
@@ -162,7 +164,7 @@ pub struct RejectedPath {
 pub struct SyncWarning {
     pub kind: String,
     pub message: String,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    /// The paths it is about; `[]` when none (always present in JSON, cli.md 5.1).
     pub paths: Vec<String>,
 }
 
@@ -297,6 +299,7 @@ impl SyncReport {
                 "committed {}; no remote configured, so nothing was fetched or pushed\n",
                 plural(self.committed, "change")
             ));
+            self.push_warnings(&mut s);
             return s;
         }
         let from = format!(
@@ -349,38 +352,22 @@ impl SyncReport {
         if !self.new_conflicts.is_empty() {
             s.push_str(&format!("new conflicts ({}):\n", self.new_conflicts.len()));
             for c in &self.new_conflicts {
-                s.push_str(&format!(
-                    "  {}  {}  {}  {}\n",
-                    c.id,
-                    c.ticket,
-                    c.field.as_deref().unwrap_or(match c.kind.as_str() {
-                        "desc" => "description",
-                        other => other,
-                    }),
-                    conflict_summary(&c.kind)
-                ));
+                s.push_str(&format!("  {}\n", c.human_line()));
             }
             s.push_str("Review: matyan inbox, or matyan ui --conflicts\n");
         }
+        self.push_warnings(&mut s);
+        s
+    }
+
+    /// `warning: <message>` lines, each with its paths.
+    fn push_warnings(&self, s: &mut String) {
         for w in &self.warnings {
             s.push_str(&format!("warning: {}\n", w.message));
             for p in &w.paths {
                 s.push_str(&format!("  {p}\n"));
             }
         }
-        s
-    }
-}
-
-fn conflict_summary(kind: &str) -> &'static str {
-    match kind {
-        "field" => "concurrent values; the later one stands until resolved",
-        "desc" => "overlapping edits; now merged",
-        "claim" => "concurrent claims; the earliest holds",
-        "delete" => "edited and deleted concurrently",
-        "create" => "created twice",
-        "cycle" => "dependency cycle",
-        _ => "conflict",
     }
 }
 
@@ -545,6 +532,17 @@ impl Engine {
     /// (the gate refused the incoming data; nothing merged), both with the report in
     /// [`Error::sync`].
     pub fn sync(&mut self, opts: &SyncOptions) -> Result<SyncReport> {
+        self.sync_with_progress(opts, &|_| {})
+    }
+
+    /// [`Engine::sync`], telling `progress` each step as it starts: `commit`, `fetch`,
+    /// `merge`, `push`, and `push (try <n>/<max>)` when a rejected push is retried (ui.md
+    /// section 8).
+    pub fn sync_with_progress(
+        &mut self,
+        opts: &SyncOptions,
+        progress: &dyn Fn(&str),
+    ) -> Result<SyncReport> {
         if self.git.is_none() {
             return self.op(|e| {
                 Ok(SyncReport {
@@ -556,7 +554,7 @@ impl Engine {
         }
         self.require_trusted()?;
         let lock = self.acquire_sync_lock()?;
-        let out = self.op(|e| e.sync_run(opts));
+        let out = self.op(|e| e.sync_run(opts, progress));
         drop(lock);
         out
     }
@@ -578,7 +576,7 @@ impl Engine {
         self.git.as_ref().expect("git mode")
     }
 
-    fn sync_run(&mut self, opts: &SyncOptions) -> Result<SyncReport> {
+    fn sync_run(&mut self, opts: &SyncOptions, progress: &dyn Fn(&str)) -> Result<SyncReport> {
         let start_seq = self.index.version()?.seq;
         let g = self.backend();
         let mut report = SyncReport {
@@ -589,7 +587,7 @@ impl Engine {
             ..SyncReport::default()
         };
         let held = self.local_claims()?;
-        let outcome = self.sync_steps(opts, &mut report);
+        let outcome = self.sync_steps(opts, &mut report, progress);
         if !matches!(&outcome, Err(e) if e.code == ErrorCode::Internal && e.message.starts_with("simulated crash"))
         {
             self.finish_report(&mut report, start_seq, &held);
@@ -605,8 +603,14 @@ impl Engine {
         }
     }
 
-    fn sync_steps(&mut self, opts: &SyncOptions, report: &mut SyncReport) -> Result<()> {
+    fn sync_steps(
+        &mut self,
+        opts: &SyncOptions,
+        report: &mut SyncReport,
+        progress: &dyn Fn(&str),
+    ) -> Result<()> {
         self.sync_s0(report)?;
+        progress("commit");
         self.with_write_lock(|e| e.sync_s2(opts, report))?;
         crash(opts, CrashPoint::AfterCommit)?;
         let Some(remote) = self.remote().map(str::to_string) else {
@@ -619,9 +623,11 @@ impl Engine {
         loop {
             report.attempts += 1;
             // S3: fetch, without locks.
+            progress("fetch");
             let r = self.sync_fetch(&remote, &branch, report)?;
             // S4: gate and merge.
             if let Some(r) = &r {
+                progress("merge");
                 self.with_write_lock(|e| e.sync_merge(r, &remote, opts, report))?;
             }
             let h2 = self.backend().tip()?;
@@ -637,6 +643,11 @@ impl Engine {
                 return Ok(());
             }
             // S5: push, without locks.
+            if report.attempts == 1 {
+                progress("push");
+            } else {
+                progress(&format!("push (try {}/{})", report.attempts, retries + 1));
+            }
             let repo = self.backend().repo();
             match repo.push_branch(&remote, &h2, &branch) {
                 Ok(PushOutcome::Pushed {
@@ -1486,10 +1497,34 @@ fn branch_moved(branch: &str) -> Error {
     )
 }
 
-/// The last line of a git error's stderr, or the error itself.
+/// The most informative line(s) of a git error's stderr: its `fatal:`, `error:` and `ERROR:`
+/// lines (at most two, joined), else its last non-empty line, else the error itself. Git often
+/// ends with advice (`and the repository exists.`) after the line that says what went wrong.
 fn last_line(e: &GitError) -> String {
-    let tail = e.stderr_tail(1);
-    if tail.is_empty() { e.to_string() } else { tail }
+    let all = e.stderr_tail(50);
+    key_lines(&all).unwrap_or_else(|| e.to_string())
+}
+
+fn key_lines(stderr: &str) -> Option<String> {
+    let lines: Vec<&str> = stderr
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    let key: Vec<&str> = lines
+        .iter()
+        .copied()
+        .filter(|l| {
+            let l = l.strip_prefix("remote: ").unwrap_or(l);
+            l.starts_with("fatal:") || l.starts_with("error:") || l.starts_with("ERROR:")
+        })
+        .take(2)
+        .collect();
+    if key.is_empty() {
+        lines.last().map(|l| l.to_string())
+    } else {
+        Some(key.join(" "))
+    }
 }
 
 /// A failed network command (`fetch`, `push`) as `E_SYNC`, with the report's status and
@@ -1515,4 +1550,25 @@ fn remote_error(report: &mut SyncReport, what: &str, e: &GitError) -> Error {
         format!("{what} failed ({}): {}", kind.as_str(), last_line(e)),
     )
     .with_hint(hint)
+}
+
+#[cfg(test)]
+mod key_line_tests {
+    use super::key_lines;
+
+    #[test]
+    fn the_fatal_and_error_lines_win_over_the_advice() {
+        let ssh = "ERROR: Repository not found.\nfatal: Could not read from remote repository.\n\n\
+                   Please make sure you have the correct access rights\nand the repository \
+                   exists.\n";
+        assert_eq!(
+            key_lines(ssh).as_deref(),
+            Some("ERROR: Repository not found. fatal: Could not read from remote repository.")
+        );
+        assert_eq!(
+            key_lines("hint: something\nlast words\n").as_deref(),
+            Some("last words")
+        );
+        assert_eq!(key_lines(""), None);
+    }
 }

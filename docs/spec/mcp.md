@@ -19,7 +19,7 @@ Wire example (shown once; later examples give only `arguments` and the result te
 {"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"claimed mt-v7c2d (status todo->in_progress, lease 30m, local until sync)"}]}}
 ```
 
-A tool error is a normal result with `isError: true` (section 6). JSON-RPC errors are used only for protocol faults: unknown tool, arguments that don't match the input schema, a malformed request.
+A tool error is a normal result with `isError: true` (section 6). A line that is not JSON is dropped; a request for an unknown method or tool gets a JSON-RPC error (-32601 / -32602). Arguments that don't parse into the schema's types and keys are JSON-RPC -32602; range and consistency rules are `E_ARG` tool errors.
 
 **The CLI is a second agent interface, not a fallback.** Agents with a shell may use the CLI instead of this server, for example from hooks, where a CLI costs no tool definitions in the context. Every tool has a CLI twin with the same parameters (spelled as flags), the same rules and the same errors (cli.md section 7):
 
@@ -91,7 +91,7 @@ The lease is the call's `lease_s`, or the project's `lease_s` (default 1800 seco
 | another session of this agent, lease running | `E_CLAIMED` | takes over | `E_NOT_HOLDER` | releases |
 | any other actor, lease running | `E_CLAIMED` | `E_CLAIMED` | `E_NOT_HOLDER` | `E_NOT_HOLDER` |
 
-- An agent can take a claim only from another session of itself. Taking one from someone else is the human's call (`matyan claim --takeover`, `matyan release --force`); the error hint says so.
+- An agent can take a claim only from another session of itself. Taking one from someone else is the human's call (`matyan claim --takeover`, `matyan release --force`); the `E_CLAIMED` hint says so when the agent asked for `takeover`, and otherwise points to `next`.
 - **Automatic renewal.** When this session writes to a ticket it holds (`update`, `comment`, `handoff` without `release`, `ask_human` with that ticket) and less than half of its lease remains, the server adds a renewing `claim` op, with the lease the session last used, to the same change.
 - **Start rule.** `claim` (and `next` or `create` with `claim: true`) also sets the status to the first `active` status when the ticket's status is in category `todo`, unless `start: false`. The `set status` op is in the same change as the claim.
 - **Release rule.** `release` (and `handoff` with `release: true`) also sets the status to `default_status` when the ticket's status is in category `active`, unless a `status` is given. Released work in progress is then offered by `next` again. Other categories are left alone: a ticket the agent moved to `review` stays there.
@@ -117,7 +117,7 @@ If step 1 or 3 fails because of the network, authentication or a refused push, t
 
 ### 3.7 Conflict resolution
 
-Conflicts are resolved through `update` (section 5.7) with `resolve` (conflict IDs on that ticket) and `choice`. All the ops below and one `resolve` op per conflict go into **one change**, which makes the result current; it reaches other machines on the next sync. Candidates are labelled `a`, `b`, `c`, ... in total order (format.md section 6). A candidate is **ours** when its change was written by this replica and **theirs** otherwise.
+Conflicts are resolved through `update` (section 5.7) with `resolve` (conflict IDs on that ticket) and `choice`. All the ops below and one `resolve` op per conflict go into **one change**, which makes the result current; it reaches other machines on the next sync. (The engine's update also takes a choice per conflict, a comment and a forced release in that change; the TUI's review saves that way, ui.md section 6.4.) Candidates are labelled `a`, `b`, `c`, ... in total order (format.md section 6). A candidate is **ours** when its change was written by this replica and **theirs** otherwise.
 
 - `ours`: the single candidate that is ours. `theirs`: the single candidate that is theirs. If there isn't exactly one, the call fails with `E_CHOICE`; use `pick`.
 - `pick: "<letter>"` chooses a candidate by its label. The `resolve` op records `ours` or `theirs` accordingly.
@@ -157,7 +157,7 @@ On failure nothing is written, and the call fails with **`E_STALE`**. The error 
 
 Limits: the guards protect against other writers on this machine and against changes already synced in. A change from another machine whose HLC sorts before `if_rev` does not move the revision; such a change never alters a last-writer-wins value the agent read, though it can add set elements, notes or a conflict. Concurrent writes on two machines between syncs are not prevented; they become conflicts (format.md section 8.7).
 
-Example: `update` `{"id":"mt-9a1cd","status":"review","if_rev":"2026-12-20T08:41:02.117Z/0"}` after the human blocked the ticket (400 chars, ~100 tokens):
+Example: `update` `{"id":"mt-9a1cd","status":"review","if_rev":"2026-12-20T08:41:02.117Z/0"}` after the human blocked the ticket (444 chars, ~111 tokens):
 
 <!-- tok:stale -->
 ```text
@@ -166,6 +166,7 @@ mt-9a1cd blocked p0 [held:me] HLC generation and clock-skew warning
 type=task labels=core,m1 deps=mt-2b8xq:done lease=24m rev=2026-12-20T08:47:30.902Z/0 by=desk/ghevond
 --- comment by desk/ghevond 12-20T08:47Z
 Wait for the index schema first.
+hint: retry with the new rev if still right
 ```
 
 ## 4. Output
@@ -200,10 +201,10 @@ The tools accept a ticket ID, an alias (`T-0003`, a ticket's `alias:` link; cli.
 ```
 
 - `p-` when the priority is absent.
-- The bracket holds the flags that apply, space-separated, in this order, and is left out when there are none: `held:<actor>` (claimed right now), `wait:<id>,<id>` (dependencies not yet done), `cf:<n>` (unresolved conflicts), `ask:<n>` (open asks that name the ticket), `deleted`. If there are no flags and the title starts with `[`, an empty `[]` is written.
+- The bracket holds the flags that apply, space-separated, in this order, and is left out when there are none: `held:<actor>` (claimed right now), `wait:<id>,<id>` (dependencies not yet done), `cf:<n>` (unresolved conflicts), `ask:<n>` (open asks that name the ticket), `stale` (`next` only: active work with no valid claim, section 5.1), `deleted`. If there are no flags and the title starts with `[`, an empty `[]` is written.
 - Example: `mt-9a1cd in_progress p0 [held:me cf:1] HLC generation and clock-skew warning`
 
-**META-line**, the fields of one ticket, as space-separated `key=value` pairs in this order: `type`, `labels` (comma-separated), `deps` (each `<id>:<status>`), `links` (comma-separated), `assignee` (`<json>` if it contains a space), `lease` (`<dur>` left, or `expired`), `fields` (extra fields, `name:<json>` comma-separated), `rev` (the ticket's revision, section 3.9: the full HLC text of the last change that touched it) and `by` (`<actor>` of that change). Compact output leaves out empty keys; `rev` and `by` are always there. Full output writes every key, with `-` for empty.
+**META-line**, the fields of one ticket, as space-separated `key=value` pairs in this order: `type`, `labels` (comma-separated), `deps` (each `<id>:<status>`), `links` (comma-separated), `assignee` (`<json>` if it contains a space), `lease` (`<dur>` left, or `expired`), `fields` (extra fields except `import`, `name:<json>` comma-separated; `import` holds `matyan import`'s record of the source file, cli.md section 6.24, and is shown only by `--json`), `rev` (the ticket's revision, section 3.9: the full HLC text of the last change that touched it) and `by` (`<actor>` of that change). Compact output leaves out empty keys; `rev` and `by` are always there. Full output writes every key, with `-` for empty.
 
 **C-line**, one conflict:
 
@@ -277,7 +278,7 @@ A notice is one line that starts with `! `:
 ! <kind>[ <subject>]: <text>
 ```
 
-**Event** notices are queued for this session and sent once, at the start of the next response. **State** notices are sent once when the state starts or changes, never repeated in every response. Notices come in the order of this table. At most 10 are sent per response; if more are queued, the last line is `! more: <n> notices held for the next call`. A conflict or ask already shown in a response's body counts as delivered.
+**Event** notices are queued for this session and sent once, at the start of the next response. **State** notices are sent once when the state starts or changes, never repeated in every response. Notices come in the order of this table, then any others (warnings such as `clock_skew`) in the order they arose. At most 10 are sent per response; if more are queued, the last line is `! more: <n> notices held for the next call`, and the held ones come first in the next response's order. A conflict or ask already shown in a response's body counts as delivered. The CLI's `--compact` does the same per agent session (cli.md section 7), keeping held notices and sent states in the session file; without a session every invocation is a new session.
 
 | Kind | Type | When | Exact form |
 |---|---|---|---|
@@ -290,7 +291,7 @@ A notice is one line that starts with `! `:
 | `answered` | event | The human answered an ask made by this session. | `! answered <q>[ <id>] by <actor>: <json answer, cut at 200 chars>` |
 | `view_rejected` | event | A view edit was not applied (section 3.8). | `! view_rejected <id>: <field> <value> not applied (<reason>)` |
 | `sync_failed` | event | A sync this call ran for `sync_before_claim` failed. | `! sync_failed: <reason>; your claim is local only until the next sync.` |
-| `sync_stale` | state | A remote is configured and the last fetch is more than 24 hours old, or there never was one. Once per session. | `! sync_stale: last fetch <dur> ago; <n> local changes not pushed. Call sync when convenient.` |
+| `sync_stale` | state | A remote is configured and the last fetch is more than 24 hours old, or there never was one. Once per session. | `! sync_stale: last fetch <dur> ago; <n> local changes not pushed. Call sync when convenient.`, or with no fetch yet `! sync_stale: no fetch yet; <n> local changes not pushed. Call sync when convenient.` `<n>` counts the pending and the committed but unpushed changes. |
 
 ## 5. Tools
 
@@ -312,7 +313,7 @@ The examples are independent snapshots of one project, `matyan` with prefix `mt`
 | `start` | boolean | no | `true` | With `claim`: apply the start rule (section 3.4). |
 | `detail` | `"compact"` \| `"full"` | no | `"compact"` | |
 
-Ready work is defined in format.md section 8.9: not deleted, status category `todo`, every dependency deleted, done or cancelled, not claimed right now by someone else; ordered by priority, then by `created`. After the ready tickets, `next` also lists **stale** work, flagged `stale`: tickets in status category `active` with no valid claim (a session died and its lease ran out), with every dependency deleted, done or cancelled, ordered the same way. `claim: true` takes a stale ticket only when no ticket is ready.
+Ready work is defined in format.md section 8.9: not deleted, status category `todo`, every dependency deleted, done or cancelled, not claimed right now by someone else; ordered by priority, then by `created`. After the ready tickets, `next` also lists **stale** work, with the T-line flag `stale`: tickets in status category `active` with no valid claim (a session died and its lease ran out), with every dependency deleted, done or cancelled, ordered the same way. `claim: true` takes a stale ticket only when no ticket is ready.
 
 **Output.** Without `claim`: `ready <n>, showing <k>:` and one T-line per ticket. With `claim`: the first line of `claim` (section 5.4), then `; <n> more ready`, then the ticket's G-block. If this session already holds tickets, the first line is `you hold: <id>, <id>`. With no ready ticket the body is one line that explains why, so the agent can decide what to do:
 
@@ -362,19 +363,22 @@ Files: crates/matyan-core/src/hlc.rs
 **Output:**
 
 - A ticket: its G-block (section 4.3). Deleted tickets are shown too, with the `deleted` flag.
-- A conflict: its C-line, then one line per candidate with its full value (for `field`) or, for `desc`, each overlapping hunk as `base|`, `a|` and `b|` lines (compact: at most 3 hunks of at most 6 lines per side, then `+<n> more hunks`). The last lines show the allowed choices with a ready-to-use `update` call. A `desc` conflict also names the `revision` note that holds the losing text. Full detail adds both candidates' complete texts.
+- A conflict: its C-line, then:
+  - `field`: one line per candidate in the C-line's `<cand>` form, indented by two spaces, with the full value.
+  - `desc`: each overlapping hunk of the two versions against their common base (format.md section 8.5), headed `overlap <i> of <n>, near line <line>:` (the line of the merged description where the hunk starts), then the base's lines and each candidate's lines, each line prefixed by its label padded to 4 characters and `| ` (`  base| `, `  a   | `). A side with no lines is `(no lines)`. Compact output shows at most 3 hunks, then `+<n> more hunks`, and at most 6 lines per side, each cut at 60 characters with `...`; a longer side shows 5 lines and `... +<n> more lines`. Then `the description now holds <later label>'s hunk[s]; <earlier label>'s full text is note <note ID>`, naming the `revision` note that holds the losing text. Full detail shows every hunk uncut and adds both candidates' complete texts, each after a `--- version <label>` line.
+  - The last lines show the allowed choices and a ready-to-use `update` call: `choices: keep`, then `ours (<label>)` if exactly one candidate is ours, `theirs (<label>)` if exactly one is theirs, `pick (<label>, ...)` for the candidates these don't name, and `edit`; `dismiss` (the same effect as `keep`) is not listed. A `claim` conflict has `choices: keep | dismiss`, a `create` conflict `choices: keep | edit`, a cycle the line `remove a dependency to break the cycle: update deps ["-<id>"]`.
 - An ask: its Q-line, uncut.
 
 Reading a ticket records its description head as this session's base (section 3.6).
 
 **Errors:** `E_ARG`, `E_NOT_FOUND`, `E_AMBIGUOUS`, `E_INVALID_DATA`, `E_NO_PROJECT`.
 
-**Example 1** `{"id":"mt-k3m9x"}`, response (546 chars, ~137 tokens):
+**Example 1** `{"id":"mt-k3m9x"}`, response (544 chars, ~136 tokens):
 
 <!-- tok:get -->
 ```text
 mt-k3m9x todo p1 [cf:1] Merge3 test vectors from format.md 8.5
-type=task labels=core,testvectors deps=mt-7f3k9:review rev=2026-12-20T08:03:12.550Z/0 by=desk/ghevond
+type=task labels=core,testvectors deps=mt-7f3k9:done rev=2026-12-20T08:03:12.550Z/0 by=desk/ghevond
 cf-3a9c1e0b2d4f field mt-k3m9x priority: a* 3 by me 12-20T00:02Z | b 1 by desk/ghevond 12-20T00:03Z => b
 --- description
 Write golden vectors for merge3 (format.md 8.5): clean merges, overlaps,
@@ -632,8 +636,10 @@ handoff saved on mt-9a1cd; released (status stays review)
 2. `held <n>:` the tickets this agent **holds**: claimed right now by this session, then by its other sessions. Then the tickets it **held**: it claimed them in the last 30 days, nobody else holds them right now, and their status is not in category `done` or `cancelled`. Most recent claim first, up to `limit`. Each is a T-line, then indented lines: the claim state (`lease <dur> left (<actor>)`, `lease expired <dur> ago`, or `released <time>`) and the ticket's latest handoff note (by anyone) as an indented NOTE, cut at 400 characters. If there are none: `held 0 (call next for work)`.
 3. `asks <n>:` this agent's asks that are open, or that were answered in the last 7 days: at most 5 Q-lines.
 4. `conflicts <n>:` unresolved conflicts on the tickets of item 2, as C-lines; at most 10, then `+<n> more`.
-5. `context (<n> chars):` and the project context in full, if the project is trusted and `context` is true. If it is not trusted: `context: withheld (project not trusted)`.
+5. `context (<n> chars):` and the project context in full, if the project is trusted, `context` is true and the context is not empty. Leading and trailing whitespace is trimmed before counting and showing. If it is not trusted: `context: withheld (project not trusted)`.
 6. A hint for each ticket held right now by another session of this agent, which may be a parallel session that is still running: take it over only if that session has ended.
+
+In full detail (`detail: "full"`) each ticket of item 2 is its full G-block (section 4.3) instead of the T-line and the handoff note, followed by its indented claim-state line; asks and conflicts are not cut.
 
 `resume` writes nothing and records the description heads it shows as bases (section 3.6) only in full detail.
 
@@ -702,10 +708,11 @@ The steps, retries and locking are in runtime.md (D20). A sync started while ano
 **Output:** `synced: <what happened>`, then `new conflicts <n>:` and up to 5 C-lines (all new conflicts in the project, not only on this session's tickets), then `+<n> more (get <id> or ask the human to open the inbox)` if there are more. Other forms:
 
 - `synced: nothing to commit; up to date`
+- with `push: false`, the line ends in `; not pushed (push: false)`, for example `synced: committed 1 change; not pushed (push: false)`
 - `committed <n> changes; no remote configured, so nothing was fetched or pushed`
 - `sync: not available for dir: data; nothing to do`
 
-**Errors:** `E_SYNC` (network, authentication, or the push still rejected after the retries; the message ends with the last line of git's error), `E_REMOTE_INVALID` (the fetched data failed validation: nothing merged, local data unchanged, the human runs `matyan doctor`), `E_UNTRUSTED`, `E_INVALID_DATA`, `E_LOCKED`.
+**Errors:** `E_SYNC` (network, authentication, or the push still rejected after the retries; the message ends with git's `fatal:`, `error:` or `ERROR:` lines, or else its last line), `E_REMOTE_INVALID` (the fetched data failed validation: nothing merged, local data unchanged, the human runs `matyan doctor`), `E_UNTRUSTED`, `E_INVALID_DATA`, `E_LOCKED`.
 
 **Example** `{}`, response (190 chars, ~48 tokens):
 
@@ -771,26 +778,26 @@ Matyan is this project's ticket tracker; its data syncs through git. Call resume
 
 ## 9. Token budgets
 
-Tokens are estimated as characters/4, rounded up. "Example" is the measured size of the exact example in section 5. "Budget" is the limit for a typical response; the implementation's tests MUST measure the examples of this document and fail if one exceeds its budget. "Cap" is the most a compact response can be with the counts and cuts of sections 4.3 and 5, for titles of up to 80 characters and actor IDs of up to 30, apart from notices.
+Tokens are estimated as characters/4, rounded up. "Example" is the measured size of the exact example in section 5. "Budget" is the limit for a typical response; the implementation's tests MUST measure the examples of this document and fail if one exceeds its budget. Cap is the most a compact response can be with the counts and cuts of sections 4.3 and 5, for titles of up to 80 characters, actor IDs of up to 30 and options of up to 30 characters. It excludes notices.
 
 | Tool | Example | Budget | Cap (compact) | What drives the size |
 |---|---|---|---|---|
-| `next` (list of 3) | 45 | 120 | 450 (`limit` 20) | ~17 tokens per T-line |
+| `next` (list of 3) | 45 | 120 | 650 (`limit` 20) | ~30 tokens per T-line with every flag |
 | `next` with `claim` | 168 | 300 | 1,400 | the G-block: description ≤ 2,000 chars, 2 notes ≤ 600 chars each |
-| `get` (ticket) | 137 | 250 | 1,400 | as above, plus 5 C-lines and 3 Q-lines |
+| `get` (ticket) | 136 | 250 | 1,800 | as above, plus 5 C-lines and 3 Q-lines |
 | `get` (conflict) | 122 | 200 | 1,200 | 3 overlapping hunks |
-| `search` (3 results) | 57 | 250 for 10 results | 2,300 (`limit` 100) | ~17 tokens per T-line |
+| `search` (3 results) | 57 | 250 for 10 results | 3,900 (`limit` 100) | ~17 tokens per T-line, ~39 with every flag |
 | `claim` | 18 | 40 | 60 | + 15 with `sync_before_claim` |
 | `release` | 11 | 30 | 40 | |
 | `create` | 15 | 70 | 70 | the title |
 | `update` | 20 | 80 | 300 | items, resolutions, new conflicts |
 | `comment` | 6 | 20 | 20 | |
 | `handoff` | 15 | 30 | 40 | |
-| `resume` | 300 | 450 + context | 2,700 + context | 10 tickets with notes cut at 400 chars, 5 asks, 10 C-lines |
+| `resume` | 300 | 450 + context | 3,700 + context | 10 tickets with notes cut at 400 chars, 5 asks, 10 C-lines |
 | `ask_human` | 20 | 40 | 40 | |
-| `sync` | 48 | 100 | 300 | 5 C-lines at most |
+| `sync` | 48 | 100 | 550 | 5 C-lines at most |
 | an error | 28 | 50 | 80 | |
-| `E_STALE` (error + G-block) | 100 | 300 | 1,450 | the G-block |
+| `E_STALE` (error + G-block) | 111 | 300 | 1,850 | the G-block |
 | notices | 43 (2 notices) | 30 per notice | 600 (10 notices) | |
 
 **Tool definitions.** The definitions cost context in every session, before any call. Their budget is **2,500 tokens in total**: the serialized `tools/list` result (12 names, descriptions, input schemas and annotations) plus the `instructions` string, estimated as characters/4. CI MUST measure it on the real server and fail above the budget. To fit, schema `description` strings are short (at most 60 characters, or none where the name says it all); the tables of section 5 are the documentation, not the schema text. A draft of all 12 schemas with 80 parameters in that style measured 7,929 characters, plus 728 for the instructions: about 2,170 tokens.

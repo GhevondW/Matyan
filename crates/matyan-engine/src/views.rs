@@ -282,7 +282,10 @@ fn claim_text(state: &TicketState, until_ms: Option<u64>, active: bool) -> Strin
     }
 }
 
-/// The notes section (read-only).
+/// The notes section (read-only). Every line of a note's body is indented by four spaces, so
+/// no note line can be read as a heading: the only lines of a view that start with `## ` are
+/// the section headings and the description's own, and the description ends at the last
+/// `## Notes` line (format.md section 12).
 fn notes_section(state: &TicketState) -> String {
     let mut out = String::new();
     for (i, n) in state.notes.iter().enumerate() {
@@ -295,8 +298,11 @@ fn notes_section(state: &TicketState) -> String {
             n.actor,
             n.kind
         ));
-        out.push_str(&n.body);
-        if !n.body.ends_with('\n') {
+        for line in n.body.lines() {
+            if !line.is_empty() {
+                out.push_str("    ");
+                out.push_str(line);
+            }
             out.push('\n');
         }
     }

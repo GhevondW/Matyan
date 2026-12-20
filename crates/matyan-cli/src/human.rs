@@ -154,10 +154,6 @@ pub fn ticket_table(tickets: &[Ticket], long: bool) -> String {
     out
 }
 
-fn machine_of(actor: &str) -> &str {
-    actor.split('/').next().unwrap_or(actor)
-}
-
 fn value_text(v: &Option<serde_json::Value>) -> String {
     match v {
         None | Some(serde_json::Value::Null) => "null".into(),
@@ -166,69 +162,9 @@ fn value_text(v: &Option<serde_json::Value>) -> String {
     }
 }
 
-/// One conflict line, as in the inbox (cli.md 6.12).
+/// One conflict line, as in the inbox (cli.md 6.12), shared with `matyan sync`'s report.
 pub fn conflict_line(c: &ConflictDto) -> String {
-    if c.kind == "cycle" {
-        let mut m = c.members.clone().unwrap_or_default();
-        if let Some(f) = m.first().cloned() {
-            m.push(f);
-        }
-        return format!("{}  {}  cycle  {}", c.id, c.ticket, m.join(" -> "));
-    }
-    let side = |cand: &matyan_engine::CandidateDto| {
-        format!(
-            "({}, {})",
-            if cand.ours { "ours" } else { "theirs" },
-            machine_of(&cand.actor)
-        )
-    };
-    let what = c.field.clone().unwrap_or_else(|| match c.kind.as_str() {
-        "desc" => "description".into(),
-        k => k.to_string(),
-    });
-    let body = match c.kind.as_str() {
-        "field" => {
-            let parts: Vec<String> = c
-                .candidates
-                .iter()
-                .map(|cand| format!("{} {}", value_text(&cand.value), side(cand)))
-                .collect();
-            let now = c
-                .result
-                .as_ref()
-                .and_then(|r| c.candidates.iter().find(|x| &x.op == r))
-                .map(|x| value_text(&x.value))
-                .unwrap_or_default();
-            format!("{}; now {now}", parts.join(" vs "))
-        }
-        "desc" => {
-            let parts: Vec<String> = c.candidates.iter().map(side).collect();
-            format!("overlapping edits {}; now merged", parts.join(" vs "))
-        }
-        "claim" => {
-            let parts: Vec<String> = c
-                .candidates
-                .iter()
-                .map(|cand| format!("{} {}", cand.actor, side(cand)))
-                .collect();
-            format!("concurrent claims {}", parts.join(" vs "))
-        }
-        "delete" => "deleted while edited elsewhere".into(),
-        "create" => "two tickets created with one ID; merged".into(),
-        _ => String::new(),
-    };
-    let resolved = match &c.resolved_by {
-        Some(r) => format!(
-            "  (resolved by {}{})",
-            r.actor,
-            r.choice
-                .as_ref()
-                .map(|c| format!(", {c}"))
-                .unwrap_or_default()
-        ),
-        None => String::new(),
-    };
-    format!("{}  {}  {what}  {body}{resolved}", c.id, c.ticket)
+    c.human_line()
 }
 
 /// The resolve commands that apply to a conflict.

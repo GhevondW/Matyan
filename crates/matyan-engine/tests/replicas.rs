@@ -494,3 +494,180 @@ fn description_merges_and_desc_conflicts_resolve_to_a_version() {
         "one\nTWO (ours)\nthree\n"
     );
 }
+
+/// Two conflicts on one ticket here (priority, description) against the other replica, which
+/// saw only the ticket's creation. Returns (ticket, priority conflict, description conflict).
+fn two_conflicts(f: &Fixture, e: &mut Engine) -> (String, String, String) {
+    let c = e
+        .create(&CreateRequest {
+            title: "Two conflicts".into(),
+            description: Some("Intro\n- [ ] skew warning in doctor and status\nEnd\n".into()),
+            ..Default::default()
+        })
+        .unwrap();
+    let id = c.ticket.id.clone();
+    let created = hlc_of(c.ticket.rev.as_deref().unwrap());
+    let created_change = matyan_core::ChangeId::parse(c.write.change.as_deref().unwrap()).unwrap();
+    let ours = e
+        .update(&UpdateRequest {
+            id: id.clone(),
+            priority: Some(3),
+            description: Some(DescriptionEdit::Replace {
+                text: "Intro\n- [x] skew warning in doctor and status\nEnd\n".into(),
+                base: None,
+            }),
+            ..Default::default()
+        })
+        .unwrap();
+    let our_hlc = hlc_of(ours.write.rev.as_deref().unwrap());
+    let me = e.replica_id().unwrap().clone();
+    let tid = TicketId::parse(&id).unwrap();
+    drop_change(
+        f,
+        Hlc::new(our_hlc.wall_ms + 10, 0),
+        BTreeMap::from([(me, created)]),
+        vec![
+            Op::Set {
+                ticket: tid.clone(),
+                field: "priority".into(),
+                value: json!(1),
+            },
+            Op::Desc {
+                ticket: tid,
+                base: Some(created_change),
+                text: "Intro\n- [ ] skew warning in doctor only\nEnd\n".into(),
+            },
+        ],
+    );
+    let t = e.ticket(&id).unwrap();
+    let find = |kind: &str| {
+        t.conflicts
+            .iter()
+            .find(|c| c.kind == kind)
+            .unwrap_or_else(|| panic!("no {kind} conflict: {:?}", t.conflicts))
+            .id
+            .clone()
+    };
+    (id.clone(), find("field"), find("desc"))
+}
+
+#[test]
+fn a_choice_per_conflict_a_comment_and_a_forced_release_are_one_change() {
+    let f = Fixture::dir_mode();
+    let mut e = f.human();
+    let (id, prio, desc) = two_conflicts(&f, &mut e);
+    // An agent holds the ticket; the human force-releases it in the same change.
+    let mut agent = f.agent("claude-code", "s1");
+    agent
+        .claim(&ClaimRequest {
+            id: id.clone(),
+            no_start: true,
+            ..Default::default()
+        })
+        .unwrap();
+    let before = f.change_files().len();
+    let r = e
+        .update(&UpdateRequest {
+            id: id.clone(),
+            labels: vec![SetEdit::Add("m1".into())],
+            resolutions: vec![
+                Resolve::pick(prio.clone(), "a"),
+                Resolve::new(desc.clone(), Choice::Keep),
+            ],
+            comment: Some("Ours on the priority; the merged text stays.".into()),
+            release_force: true,
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(f.change_files().len(), before + 1, "one change file");
+    let w = &r.write;
+    assert_eq!(
+        w.items,
+        [
+            "labels +m1".to_string(),
+            "comment \"Ours on the priority; the merged text stays.\"".to_string(),
+            "released the claim of laptop/claude-code#s1".to_string(),
+        ],
+        "{w:?}"
+    );
+    let resolved: Vec<(&str, &str, &str)> = w
+        .resolved
+        .iter()
+        .map(|x| (x.conflict.as_str(), x.choice.as_str(), x.effect.as_str()))
+        .collect();
+    assert_eq!(
+        resolved,
+        [
+            (prio.as_str(), "ours", "priority 1->3"),
+            (desc.as_str(), "keep", "description stays merged"),
+        ]
+    );
+    let t = e.ticket(&id).unwrap();
+    assert_eq!(t.ticket.priority, Some(3));
+    assert_eq!(t.ticket.open_conflicts, 0);
+    assert!(t.ticket.claim.is_none(), "{:?}", t.ticket.claim);
+    assert_eq!(t.notes.last().unwrap().kind, "comment");
+    // The human line shows the value now, not the candidate the fold kept.
+    let c = e.conflict(&prio).unwrap();
+    assert_eq!(c.now, Some(json!(3)));
+    assert!(
+        c.human_line()
+            .ends_with("now 3  (resolved by laptop/alice, ours)"),
+        "{}",
+        c.human_line()
+    );
+    // Resolving the same conflict twice in one update is refused; the old form still works.
+    let err = e
+        .update(&UpdateRequest {
+            id: id.clone(),
+            resolve: vec![prio.clone()],
+            resolutions: vec![Resolve::new(prio.clone(), Choice::Keep)],
+            ..Default::default()
+        })
+        .unwrap_err();
+    assert_eq!(err.code, ErrorCode::Arg, "{err:?}");
+}
+
+#[test]
+fn get_of_a_description_conflict_shows_the_overlapping_hunk() {
+    let f = Fixture::dir_mode();
+    let mut e = f.human();
+    let (id, _, desc) = two_conflicts(&f, &mut e);
+    let GetResult::Conflict(c) = e.get(&desc).unwrap() else {
+        panic!("not a conflict");
+    };
+    let d = c.detail.as_ref().expect("get fills the detail");
+    assert_eq!(d.hunks.len(), 1, "{d:?}");
+    let h = &d.hunks[0];
+    assert_eq!(h.line, 2);
+    assert_eq!(h.base, ["- [ ] skew warning in doctor and status"]);
+    assert_eq!(
+        h.sides,
+        [
+            vec!["- [x] skew warning in doctor and status".to_string()],
+            vec!["- [ ] skew warning in doctor only".to_string()],
+        ]
+    );
+    let note = d.revision_note.clone().expect("the revision note");
+    assert!(e.ticket(&id).unwrap().notes.iter().any(|n| n.id == note));
+    let v = compact::View::new(e.actor_id(), e.now_ms());
+    let text = compact::conflict_detail(&v, &c, false);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines[1], "overlap 1 of 1, near line 2:");
+    assert_eq!(lines[2], "  base| - [ ] skew warning in doctor and status");
+    assert_eq!(lines[3], "  a   | - [x] skew warning in doctor and status");
+    assert_eq!(lines[4], "  b   | - [ ] skew warning in doctor only");
+    assert_eq!(
+        lines[5],
+        format!("the description now holds b's hunk; a's full text is note {note}")
+    );
+    assert_eq!(lines[6], "choices: keep | ours (a) | theirs (b) | edit");
+    // Full detail adds both versions.
+    let full = compact::conflict_detail(&v.clone().full(true), &c, false);
+    assert!(
+        full.contains(
+            "--- version a\nIntro\n- [x] skew warning in doctor and status\nEnd\n--- version b\n"
+        ),
+        "{full}"
+    );
+}

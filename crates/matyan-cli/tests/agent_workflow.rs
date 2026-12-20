@@ -231,7 +231,7 @@ fn next_claim_takes_the_best_ready_ticket_then_stale_work() {
     let o = m.agent_ok(AGENT, "s1", &["next"]);
     assert!(
         o.stdout
-            .ends_with(&format!("{stale} stale in_progress p0 Abandoned\n")),
+            .ends_with(&format!("{stale} in_progress p0 [stale] Abandoned\n")),
         "{}",
         o.stdout
     );
@@ -401,7 +401,9 @@ fn an_expired_lease_can_be_claimed_by_another_session_which_the_old_one_learns()
     );
     // Y is now stale work for everyone.
     assert!(
-        o.stdout.contains(&format!("{y} stale in_progress")),
+        o.stdout
+            .lines()
+            .any(|l| l.starts_with(&format!("{y} in_progress p")) && l.contains(" [stale] ")),
         "{}",
         o.stdout
     );

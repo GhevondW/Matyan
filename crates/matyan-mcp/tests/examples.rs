@@ -37,37 +37,18 @@ fn the_spec_has_the_eighteen_examples() {
     );
 }
 
-/// Examples that `matyan_engine::compact` does not reproduce yet, and why. The test fails when
-/// one of them starts to match (then remove it here), so the list stays true.
-const KNOWN_COMPACT_DEVIATIONS: &[(&str, &str)] = &[(
-    "get_conflict",
-    "compact::conflict_detail writes one line per candidate with its op ID instead of the \
-     overlapping hunks and the revision-note line, and its choices line differs; the engine's \
-     ConflictDto carries no hunks",
-)];
-
+/// Every example of mcp.md is the server's text, byte for byte: there are no known
+/// deviations.
 #[test]
 fn every_example_is_reproduced_byte_for_byte() {
     let mut failures = Vec::new();
     for e in spec::examples() {
         let got = render(&e.name);
-        let known = KNOWN_COMPACT_DEVIATIONS.iter().find(|(n, _)| *n == e.name);
-        match (got == e.text, known) {
-            (true, None) => {}
-            (false, Some((_, why))) => {
-                println!(
-                    "known deviation in {}: {why}\n--- spec\n{}\n--- server\n{got}\n",
-                    e.name, e.text
-                );
-            }
-            (true, Some(_)) => failures.push(format!(
-                "example {} now matches: remove it from KNOWN_COMPACT_DEVIATIONS",
-                e.name
-            )),
-            (false, None) => failures.push(format!(
+        if got != e.text {
+            failures.push(format!(
                 "example {}:\n--- spec\n{}\n--- server\n{}\n",
                 e.name, e.text, got
-            )),
+            ));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));

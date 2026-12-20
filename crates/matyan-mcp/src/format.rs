@@ -1,11 +1,10 @@
-//! The response text (mcp.md section 4). Every line format the engine knows comes from
-//! `matyan_engine::compact`, which the CLI's `--compact` prints too, so a tool and its CLI twin
-//! answer byte for byte the same. This module adds what `compact` doesn't write: the bodies'
-//! "shown" sets, the state notices, the `sync` body, the notice cap and the layout.
+//! The response text (mcp.md section 4). Every line comes from `matyan_engine::compact`, which
+//! the CLI's `--compact` prints too, so a tool and its CLI twin answer byte for byte the same:
+//! the bodies, what they showed ([`Shown`]), the notice lines. This module picks the body of
+//! each reply and lays out the response.
 
 use matyan_engine::Error;
 use matyan_engine::compact::{self, View};
-use matyan_engine::dto::{AskDto, ConflictDto, TicketFull};
 use matyan_engine::ops::{
     AskResult, ClaimResult, CreateResult, HandoffResult, ReleaseResult, UpdateResult,
 };
@@ -24,7 +23,7 @@ pub mod limits {
     /// C-lines in `sync`.
     pub const SYNC_CONFLICTS: usize = 5;
     /// Notices per response.
-    pub const NOTICES: usize = 10;
+    pub const NOTICES: usize = matyan_engine::notices::NOTICES_PER_RESPONSE;
 }
 
 /// One tool's result, ready to render. One value per call, moved once: the size of the large
@@ -48,38 +47,6 @@ pub enum Reply {
     Sync(SyncReport),
 }
 
-fn shown_gblock(view: &View, t: &TicketFull, shown: &mut Shown) {
-    let max = if view.full {
-        usize::MAX
-    } else {
-        limits::GBLOCK_CONFLICTS
-    };
-    shown.conflicts.extend(
-        t.conflicts
-            .iter()
-            .filter(|c| !c.resolved)
-            .take(max)
-            .map(|c| c.id.clone()),
-    );
-    if view.full {
-        shown_asks(&t.asks, shown);
-    }
-}
-
-fn shown_asks(asks: &[AskDto], shown: &mut Shown) {
-    shown.answered.extend(
-        asks.iter()
-            .filter(|a| a.answer.is_some())
-            .map(|a| a.id.clone()),
-    );
-}
-
-fn shown_conflicts<'a>(cs: impl IntoIterator<Item = &'a ConflictDto>, shown: &mut Shown) {
-    shown
-        .conflicts
-        .extend(cs.into_iter().filter(|c| !c.resolved).map(|c| c.id.clone()));
-}
-
 /// The body of a tool's result and what it showed. `view.full` is the call's `detail: "full"`.
 pub fn body(view: &View, r: &Reply) -> (String, Shown) {
     let mut shown = Shown::default();
@@ -87,20 +54,20 @@ pub fn body(view: &View, r: &Reply) -> (String, Shown) {
         Reply::Next(NextReply::List(n)) => compact::next(view, n),
         Reply::Next(NextReply::Claimed(n)) => {
             if let Some(t) = &n.ticket {
-                shown_gblock(view, t, &mut shown);
+                shown.g_block(view, t);
             }
             compact::next_claim(view, n)
         }
         Reply::Get(GetResult::Ticket(t)) => {
-            shown_gblock(view, t, &mut shown);
+            shown.g_block(view, t);
             compact::g_block(view, t)
         }
         Reply::Get(GetResult::Conflict(c)) => {
-            shown_conflicts([c.as_ref()], &mut shown);
+            shown.conflicts([c.as_ref()]);
             compact::conflict_detail(view, c, false)
         }
         Reply::Get(GetResult::Ask(a)) => {
-            shown_asks(std::slice::from_ref(a.as_ref()), &mut shown);
+            shown.asks(std::slice::from_ref(a.as_ref()));
             // An ask is shown uncut (mcp.md section 5.2), as the CLI's `show` does.
             let full = View {
                 full: true,
@@ -113,27 +80,18 @@ pub fn body(view: &View, r: &Reply) -> (String, Shown) {
         Reply::Release(c) => compact::release(c),
         Reply::Create(c) => compact::create(view, c),
         Reply::Update(u) => {
-            shown_conflicts(&u.write.new_conflicts, &mut shown);
+            shown.conflicts(&u.write.new_conflicts);
             compact::update(view, u)
         }
         Reply::Comment(u, kind) => compact::comment(u.write.ticket.as_deref().unwrap_or(""), kind),
         Reply::Handoff(h) => compact::handoff(view, h),
         Reply::Resume(r) => {
-            shown_conflicts(
-                r.conflicts.iter().take(limits::RESUME_CONFLICTS),
-                &mut shown,
-            );
-            shown_asks(&r.asks, &mut shown);
+            shown.resume(view, r);
             compact::resume(view, r)
         }
         Reply::AskHuman(a) => compact::ask(a),
         Reply::Sync(s) => {
-            if let SyncReport::Synced { new_conflicts, .. } = s {
-                shown_conflicts(
-                    new_conflicts.iter().take(limits::SYNC_CONFLICTS),
-                    &mut shown,
-                );
-            }
+            shown.sync(s);
             sync(view, s)
         }
     };
@@ -143,118 +101,40 @@ pub fn body(view: &View, r: &Reply) -> (String, Shown) {
 /// An error body: `error <CODE>: <message>`, the current G-block for `E_STALE`, the hint.
 pub fn error(view: &View, e: &Error) -> (String, Shown) {
     let mut shown = Shown::default();
-    if let Some(t) = &e.current {
-        let compact_view = View {
-            full: false,
-            ..view.clone()
-        };
-        shown_gblock(&compact_view, t, &mut shown);
-    }
+    shown.error(view, e);
     (compact::error(view, e), shown)
 }
 
-fn count(n: usize, noun: &str) -> String {
-    if n == 1 {
-        format!("1 {noun}")
-    } else {
-        format!("{n} {noun}s")
-    }
-}
-
-/// `sync` (mcp.md section 5.12).
+/// `sync` (mcp.md section 5.12): the engine's report, as `matyan sync --compact` prints it.
 pub fn sync(view: &View, r: &SyncReport) -> String {
-    let mut lines: Vec<String> = Vec::new();
-    match r {
-        SyncReport::DirData => {
-            lines.push("sync: not available for dir: data; nothing to do".into())
-        }
-        SyncReport::NoRemote { committed } => lines.push(format!(
-            "committed {}; no remote configured, so nothing was fetched or pushed",
-            count(*committed, "change")
-        )),
-        SyncReport::Synced {
-            committed,
-            pushed,
-            received,
-            received_tickets,
-            new_conflicts,
-        } => {
-            let mut parts: Vec<String> = Vec::new();
-            match (*committed, *pushed) {
-                (0, true) => parts.push("pushed".into()),
-                (0, false) => {}
-                (n, true) => parts.push(format!("committed {}, pushed", count(n, "change"))),
-                (n, false) => parts.push(format!("committed {}, not pushed", count(n, "change"))),
-            }
-            if *received > 0 {
-                parts.push(format!(
-                    "received {} on {}",
-                    count(*received, "change"),
-                    count(*received_tickets, "ticket")
-                ));
-            }
-            if parts.is_empty() {
-                parts.push("nothing to commit; up to date".into());
-            }
-            lines.push(format!("synced: {}", parts.join("; ")));
-            let n = new_conflicts.len();
-            if n > 0 {
-                lines.push(format!("new conflicts {n}:"));
-                for c in new_conflicts.iter().take(limits::SYNC_CONFLICTS) {
-                    lines.push(compact::c_line(view, c, false));
-                }
-                if n > limits::SYNC_CONFLICTS {
-                    lines.push(format!(
-                        "+{} more (get <id> or ask the human to open the inbox)",
-                        n - limits::SYNC_CONFLICTS
-                    ));
-                }
-            }
-        }
-    }
-    lines.join("\n")
+    r.compact_text(view)
 }
 
 // ------------------------------------------------------------------ notices
 
 /// `! untrusted: ...` (mcp.md section 4.5).
 pub fn untrusted(s: &ProjectStatus) -> String {
-    format!(
-        "! untrusted: project {} is not trusted on this machine; writes and the project context are disabled. Ask the human to run \"matyan trust\" in {}.",
-        s.project, s.manifest_dir
-    )
+    compact::untrusted_line(&s.project, &s.manifest_dir)
 }
 
 /// `! sync_refused: ...`.
 pub fn sync_refused(invalid: usize) -> String {
-    format!(
-        "! sync_refused: the last fetch brought {invalid} invalid change files; nothing was merged and local data is safe. Ask the human to run \"matyan doctor\"."
-    )
+    compact::sync_refused_line(invalid)
 }
 
 /// `! sync_stale: ...`.
 pub fn sync_stale(s: &SyncStale) -> String {
-    let when = match s.last_fetch_age_s {
-        Some(age) => format!(
-            "last fetch {} ago",
-            matyan_engine::ops::format_dur(age * 1000)
-        ),
-        None => "no fetch yet".into(),
-    };
-    format!(
-        "! sync_stale: {when}; {} local changes not pushed. Call sync when convenient.",
-        s.unpushed
-    )
+    compact::sync_stale_line(s.last_fetch_age_s.map(|a| a * 1000), s.unpushed as u64)
 }
 
 /// `! sync_failed: ...`.
 pub fn sync_failed(reason: &str) -> String {
-    format!("! sync_failed: {reason}; your claim is local only until the next sync.")
+    compact::sync_failed_line(reason)
 }
 
 /// The line that ends the notices when more are queued than one response sends.
 pub fn notices_held(n: usize) -> String {
-    format!("! more: {n} notices held for the next call")
+    compact::notices_held_line(n)
 }
 
 /// The response layout of mcp.md section 4.4: notices, then the body (whose last lines are its
@@ -274,22 +154,35 @@ mod tests {
     #[test]
     fn sync_bodies() {
         let v = View::new("laptop/a#s", 0);
+        let dir = SyncReport {
+            mode: "dir".into(),
+            ..SyncReport::default()
+        };
         assert_eq!(
-            sync(&v, &SyncReport::DirData),
+            sync(&v, &dir),
             "sync: not available for dir: data; nothing to do"
         );
+        let no_remote = SyncReport {
+            mode: "branch".into(),
+            status: matyan_engine::SyncStatus::CommittedOnly,
+            committed: 1,
+            push_requested: true,
+            ..SyncReport::default()
+        };
         assert_eq!(
-            sync(&v, &SyncReport::NoRemote { committed: 1 }),
+            sync(&v, &no_remote),
             "committed 1 change; no remote configured, so nothing was fetched or pushed"
         );
-        let r = SyncReport::Synced {
-            committed: 0,
-            pushed: false,
-            received: 0,
-            received_tickets: 0,
-            new_conflicts: vec![],
+        let up_to_date = SyncReport {
+            mode: "branch".into(),
+            remote: Some("origin".into()),
+            push_requested: true,
+            ..SyncReport::default()
         };
-        assert_eq!(sync(&v, &r), "synced: nothing to commit; up to date");
+        assert_eq!(
+            sync(&v, &up_to_date),
+            "synced: nothing to commit; up to date"
+        );
     }
 
     #[test]

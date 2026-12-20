@@ -151,12 +151,52 @@ pub struct UpdateRequest {
     /// Extra fields; `null` clears one.
     pub fields: BTreeMap<String, Value>,
     pub description: Option<DescriptionEdit>,
-    /// Conflict IDs on this ticket to resolve.
+    /// Conflict IDs on this ticket to resolve, all with `choice` and `pick` (the form of the
+    /// MCP tool's and the CLI's parameters).
     pub resolve: Vec<String>,
     pub choice: Option<Choice>,
     /// A candidate label (`a`, `b`, ...).
     pub pick: Option<String>,
+    /// More conflicts to resolve, each with its own choice and pick (the TUI's review stages
+    /// a choice per row). Written in the same change as `resolve`.
+    pub resolutions: Vec<Resolve>,
+    /// A `comment` note written in the same change (the reason of a returned review, for
+    /// example).
+    pub comment: Option<String>,
+    /// Release the ticket's claim in the same change, whoever holds it (`release` with
+    /// `force`; the claim rules of mcp.md 3.4 decide who may), with the release rule unless the
+    /// update sets the status.
+    pub release_force: bool,
     pub guards: Guards,
+}
+
+/// One conflict to resolve with its own choice (mcp.md 3.7).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Resolve {
+    pub conflict: String,
+    /// `None`: `edit` when the update changes anything else, `keep` otherwise.
+    pub choice: Option<Choice>,
+    /// A candidate label (`a`, `b`, ...); replaces `ours`/`theirs`.
+    pub pick: Option<String>,
+}
+
+impl Resolve {
+    pub fn new(conflict: impl Into<String>, choice: Choice) -> Self {
+        Resolve {
+            conflict: conflict.into(),
+            choice: Some(choice),
+            pick: None,
+        }
+    }
+
+    /// Takes the candidate with this label.
+    pub fn pick(conflict: impl Into<String>, label: impl Into<String>) -> Self {
+        Resolve {
+            conflict: conflict.into(),
+            choice: None,
+            pick: Some(label.into()),
+        }
+    }
 }
 
 /// What a claim did.
@@ -195,6 +235,9 @@ pub struct CreateResult {
 pub struct UpdateResult {
     pub write: WriteDto,
     pub ticket: Option<Ticket>,
+    /// The ticket's description head after the write, when the write changed the description
+    /// (it wrote a `desc` op). A session records it as its description base (mcp.md 3.6).
+    pub desc_head: Option<String>,
 }
 
 /// `claim` (mcp.md 5.4).
@@ -613,10 +656,12 @@ fn plan_claim(
                     )
                 } else if human {
                     format!("matyan claim {id} --takeover")
-                } else {
-                    "call next for other ready work; taking a claim from someone else is the \
-                     human's call (matyan claim --takeover)"
+                } else if takeover {
+                    "taking a claim from someone else is the human's call (matyan claim \
+                     --takeover); call next for other ready work"
                         .to_string()
+                } else {
+                    "call next for other ready work".to_string()
                 };
                 return Err(Error::new(
                     ErrorCode::Claimed,
@@ -900,7 +945,11 @@ impl Engine {
                 )));
             }
         }
-        let choice = req.choice;
+        if let Some(body) = &req.comment
+            && (body.is_empty() || body.len() > 65_536)
+        {
+            return Err(Error::arg("a note body is 1 to 65,536 bytes"));
+        }
         let nothing = req.title.is_none()
             && req.status.is_none()
             && req.priority.is_none()
@@ -912,7 +961,10 @@ impl Engine {
             && req.links.is_empty()
             && req.fields.is_empty()
             && req.description.is_none()
-            && req.resolve.is_empty();
+            && req.resolve.is_empty()
+            && req.resolutions.is_empty()
+            && req.comment.is_none()
+            && !req.release_force;
         if nothing {
             return Err(Error::arg(
                 "nothing to update: give at least one change or `resolve`",
@@ -928,14 +980,15 @@ impl Engine {
                 stale_id = Some(id.clone());
                 let state = p.state(&id)?;
                 p.check_guards(&id, &state, &req.guards)?;
-                plan_update(p, &id, &state, req, choice)
+                plan_update(p, &id, &state, req)
             });
             let c = match r {
                 Ok(c) => c,
                 Err(err) => return Err(e.attach_current(err, stale_id.as_ref())),
             };
-            let (id, items, unchanged, resolutions) = &c.out;
-            let resolved = resolutions
+            let out = &c.out;
+            let resolved = out
+                .resolutions
                 .iter()
                 .map(|r| ResolvedDto {
                     conflict: r.conflict.clone(),
@@ -944,10 +997,25 @@ impl Engine {
                     effect: r.effect.clone(),
                 })
                 .collect();
-            let write = e.write_dto(&c, Some(id), items.clone(), unchanged.clone(), resolved)?;
+            let write = e.write_dto(
+                &c,
+                Some(&out.id),
+                out.items.clone(),
+                out.unchanged.clone(),
+                resolved,
+            )?;
+            let desc_head = if out.wrote_desc && c.change.is_some() {
+                e.index
+                    .get_ticket(&out.id)?
+                    .and_then(|s| s.description.head)
+                    .map(|h| h.to_string())
+            } else {
+                None
+            };
             Ok(UpdateResult {
                 write,
-                ticket: Some(e.ticket_now(id)?),
+                ticket: Some(e.ticket_now(&out.id)?),
+                desc_head,
             })
         })
     }
@@ -984,6 +1052,7 @@ impl Engine {
             Ok(UpdateResult {
                 write,
                 ticket: Some(e.ticket_now(&tid)?),
+                desc_head: None,
             })
         })
     }
@@ -1435,6 +1504,7 @@ impl Engine {
             Ok(UpdateResult {
                 write,
                 ticket: None,
+                desc_head: None,
             })
         })
     }
@@ -1535,7 +1605,15 @@ fn set_known_field(req: &mut UpdateRequest, f: &str, v: Value) -> Result<()> {
     Ok(())
 }
 
-type UpdateOut = (TicketId, Vec<String>, Vec<String>, Vec<Resolution>);
+/// What an update plan decided.
+struct UpdateOut {
+    id: TicketId,
+    items: Vec<String>,
+    unchanged: Vec<String>,
+    resolutions: Vec<Resolution>,
+    /// The plan has a `desc` op for the ticket.
+    wrote_desc: bool,
+}
 
 /// A scalar `set`, unless the value is already current. `out` is (items, unchanged).
 fn scalar(
@@ -1569,7 +1647,6 @@ fn plan_update(
     id: &TicketId,
     state: &TicketState,
     req: &UpdateRequest,
-    choice: Option<Choice>,
 ) -> Result<UpdateOut> {
     // A deleted ticket accepts only a restore or resolutions (mcp.md 5.7).
     if state.deleted() && req.deleted != Some(false) {
@@ -1739,12 +1816,28 @@ fn plan_update(
         }
     }
 
-    // Conflict resolution (mcp.md 3.7).
+    // Conflict resolution (mcp.md 3.7): `resolve` with the call's `choice` and `pick`, then
+    // the per-conflict `resolutions`, all in this change.
     let changes_anything = !p.ops.is_empty();
+    let wanted: Vec<(String, Option<Choice>, Option<String>)> = req
+        .resolve
+        .iter()
+        .map(|cf| (cf.trim().to_string(), req.choice, req.pick.clone()))
+        .chain(
+            req.resolutions
+                .iter()
+                .map(|r| (r.conflict.trim().to_string(), r.choice, r.pick.clone())),
+        )
+        .collect();
     let mut resolutions = Vec::new();
     let mut resolve_ops = Vec::new();
-    for cf in &req.resolve {
-        let cf = cf.trim();
+    let mut seen: Vec<String> = Vec::new();
+    for (cf, choice, pick) in &wanted {
+        let cf = cf.as_str();
+        if seen.iter().any(|s| s == cf) {
+            return Err(Error::arg(format!("{cf} is resolved twice in one update")));
+        }
+        seen.push(cf.to_string());
         let conf = match state.conflicts.iter().find(|c| c.id == cf) {
             Some(c) => c.clone(),
             None => {
@@ -1779,12 +1872,14 @@ fn plan_update(
             });
             continue;
         }
-        let ch = choice.unwrap_or(if changes_anything {
+        let ch = choice.unwrap_or(if pick.is_some() {
+            Choice::Ours
+        } else if changes_anything {
             Choice::Edit
         } else {
             Choice::Keep
         });
-        let r = resolve_one(p, id, state, req, &conf, ch, changes_anything)?;
+        let r = resolve_one(p, id, state, pick.as_deref(), &conf, ch, changes_anything)?;
         resolve_ops.push(Op::Resolve {
             ticket: id.clone(),
             conflict: cf.to_string(),
@@ -1799,11 +1894,70 @@ fn plan_update(
         });
     }
     p.ops.extend(resolve_ops);
-    if !p.ops.is_empty() {
+
+    // A comment in the same change.
+    if let Some(body) = &req.comment {
+        p.ops.push(Op::Note {
+            ticket: id.clone(),
+            kind: "comment".into(),
+            body: body.clone(),
+        });
+        items.push(format!("comment {}", note_excerpt(body, 80)));
+    }
+
+    // A forced release in the same change (mcp.md 3.4: an agent may release only its own
+    // sessions' claims; the human anyone's).
+    if req.release_force {
+        match p.claim_info(id)? {
+            Some(c) => {
+                let me = p.actor_id.clone();
+                let mine = c.holder == me;
+                if !mine && p.is_agent() && !same_agent(&c.holder, &me) {
+                    return Err(Error::new(
+                        ErrorCode::NotHolder,
+                        format!("{id} is held by {}, not by you", c.holder),
+                    )
+                    .with_hint("only the holder, or the human, can release it"));
+                }
+                let sets_status = p.ops.iter().any(
+                    |o| matches!(o, Op::Set { ticket, field, .. } if ticket == id && field == "status"),
+                );
+                if !sets_status {
+                    let s = release_status(p, id, state, None)?;
+                    if s.changed() {
+                        items.push(format!(
+                            "status {}->{}",
+                            s.from.as_deref().unwrap_or("null"),
+                            s.to.as_deref().unwrap_or("null")
+                        ));
+                    }
+                }
+                p.ops.push(Op::Release {
+                    ticket: id.clone(),
+                    force: !mine,
+                });
+                items.push(if mine {
+                    "released".to_string()
+                } else {
+                    format!("released the claim of {}", c.holder)
+                });
+            }
+            None => unchanged.push("claim".into()),
+        }
+    }
+    if !p.ops.is_empty() && !req.release_force {
         p.auto_renew(id)?;
     }
     check_values(p.actor, &p.ops)?;
-    Ok((id.clone(), items, unchanged, resolutions))
+    // A description written by the call or by a resolution that takes a candidate's version.
+    let wrote_desc = p.ops.iter().any(|o| matches!(o, Op::Desc { .. }));
+    Ok(UpdateOut {
+        id: id.clone(),
+        items,
+        unchanged,
+        resolutions,
+        wrote_desc,
+    })
 }
 
 /// One resolution: (recorded choice, pick, effect text). Adds the ops that set the chosen state.
@@ -1811,7 +1965,7 @@ fn resolve_one(
     p: &mut Plan<'_>,
     id: &TicketId,
     state: &TicketState,
-    req: &UpdateRequest,
+    pick: Option<&str>,
     conf: &Conflict,
     choice: Choice,
     changes_anything: bool,
@@ -1824,9 +1978,9 @@ fn resolve_one(
         ours_flags.push(replica.as_ref() == Some(p.replica));
     }
     let candidate = |choice: Choice| -> Result<usize> {
-        if let Some(label) = &req.pick {
+        if let Some(label) = pick {
             return (0..conf.candidates.len())
-                .find(|i| crate::read::label(*i) == *label)
+                .find(|i| crate::read::label(*i) == label)
                 .ok_or_else(|| {
                     Error::new(
                         ErrorCode::Choice,
@@ -1857,7 +2011,7 @@ fn resolve_one(
             .with_hint("pick"))
         }
     };
-    let picks = req.pick.is_some() || matches!(choice, Choice::Ours | Choice::Theirs);
+    let picks = pick.is_some() || matches!(choice, Choice::Ours | Choice::Theirs);
     match conf.kind {
         ConflictKind::Claim if picks || choice == Choice::Edit => {
             return Err(Error::new(

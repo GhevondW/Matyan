@@ -14,10 +14,11 @@ use serde_json::Value;
 use crate::actor::same_agent;
 use crate::derived::{self, Cycle};
 use crate::dto::{
-    AnswerDto, AskDto, CandidateDto, ClaimDto, ConflictDto, NoteDto, ResolvedByDto, StampDto,
-    Ticket, TicketFull,
+    AnswerDto, AskDto, CandidateDto, ClaimDto, ConflictDetail, ConflictDto, HunkDto, NoteDto,
+    ResolvedByDto, StampDto, Ticket, TicketFull,
 };
 use crate::error::{Error, ErrorCode, Result};
+use crate::fold;
 use crate::ids::{self, Target, short_ask_id};
 use crate::open::Engine;
 use crate::settings::{self, Category, ProjectSettings};
@@ -313,6 +314,8 @@ pub struct ConfigValue {
 pub struct ResumeQuery {
     pub limit: usize,
     pub context: bool,
+    /// `detail: "full"`: each ticket in full ([`HeldTicket::full`]).
+    pub full: bool,
 }
 
 impl Default for ResumeQuery {
@@ -320,6 +323,7 @@ impl Default for ResumeQuery {
         ResumeQuery {
             limit: 10,
             context: true,
+            full: false,
         }
     }
 }
@@ -340,6 +344,9 @@ pub struct HeldTicket {
     pub released: Option<String>,
     /// The latest handoff note, by anyone.
     pub handoff: Option<NoteDto>,
+    /// With [`ResumeQuery::full`]: the ticket with everything, for its G-block.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub full: Option<Box<TicketFull>>,
 }
 
 /// The result of `resume` (cli.md 6.28 JSON).
@@ -538,6 +545,15 @@ impl Engine {
             None => None,
             Some(op) => Some(self.resolved_by(op)?),
         };
+        let now = match (c.kind, &c.field) {
+            (ConflictKind::Field, Some(f)) => Some(
+                self.index
+                    .get_ticket(&c.ticket)?
+                    .and_then(|s| s.field(f).cloned())
+                    .unwrap_or(Value::Null),
+            ),
+            _ => None,
+        };
         Ok(ConflictDto {
             id: c.id.clone(),
             kind: c.kind.as_str().to_string(),
@@ -551,7 +567,54 @@ impl Engine {
             },
             resolved: c.resolved_by.is_some(),
             resolved_by,
+            now,
+            detail: None,
         })
+    }
+
+    /// The detail of `get` of one conflict (mcp.md 5.2): whether the ticket is deleted now,
+    /// and for a description conflict the overlapping hunks, the revision note and the
+    /// candidates' texts.
+    pub(crate) fn conflict_detail(&self, c: &ConflictDto) -> Result<ConflictDetail> {
+        let Ok(tid) = TicketId::parse(&c.ticket) else {
+            return Ok(ConflictDetail::default());
+        };
+        let state = self.index.get_ticket(&tid)?;
+        let mut d = ConflictDetail {
+            deleted: state.as_ref().is_some_and(TicketState::deleted),
+            ..ConflictDetail::default()
+        };
+        if c.kind != "desc" {
+            return Ok(d);
+        }
+        let (Some(a), Some(b)) = (c.candidates.first(), c.candidates.last()) else {
+            return Ok(d);
+        };
+        let changes = self.index.changes_for_ticket(&tid)?;
+        let change_of = |op: &str| op.split('/').next().unwrap_or("").to_string();
+        let (ca, cb) = (change_of(&a.op), change_of(&b.op));
+        let ours = fold::version_text(&changes, &tid, &ca).unwrap_or_default();
+        let theirs = fold::version_text(&changes, &tid, &cb).unwrap_or_default();
+        let base = fold::desc_base_text(&changes, &tid, &cb);
+        let strip = |l: &&str| l.strip_suffix('\n').unwrap_or(l).to_string();
+        d.hunks = matyan_core::merge3::overlaps(&base, &ours, &theirs)
+            .iter()
+            .map(|h| HunkDto {
+                line: h.out_line + 1,
+                base: h.base.iter().map(strip).collect(),
+                sides: vec![
+                    h.ours.iter().map(strip).collect(),
+                    h.theirs.iter().map(strip).collect(),
+                ],
+            })
+            .collect();
+        let note = format!("rev:{cb}");
+        d.revision_note = state
+            .as_ref()
+            .and_then(|s| s.notes.iter().find(|n| n.id == note))
+            .map(|n| n.id.clone());
+        d.texts = vec![(a.label.clone(), ours), (b.label.clone(), theirs)];
+        Ok(d)
     }
 
     fn resolved_by(&self, op: &OpId) -> Result<ResolvedByDto> {
@@ -676,7 +739,9 @@ impl Engine {
     pub(crate) fn conflict_now(&self, id: &str) -> Result<ConflictDto> {
         let ctx = self.read_ctx()?;
         if let Some(c) = self.index.conflict(id)? {
-            return self.conflict_dto(&ctx, &c);
+            let mut dto = self.conflict_dto(&ctx, &c)?;
+            dto.detail = Some(Box::new(self.conflict_detail(&dto)?));
+            return Ok(dto);
         }
         if let Some(c) = ctx.cycles.iter().find(|c| c.id == id) {
             return Ok(cycle_dto(c));
@@ -1136,7 +1201,13 @@ impl Engine {
                 .rev()
                 .find(|n| n.kind == "handoff")
                 .map(note_dto);
+            let full = if q.full {
+                Some(Box::new(self.ticket_full_dto(&ctx, &state)?))
+            } else {
+                None
+            };
             held.push(HeldTicket {
+                full,
                 ticket,
                 claim_state: claim_state.to_string(),
                 claim_actor,
@@ -1261,6 +1332,8 @@ pub(crate) fn cycle_dto(c: &Cycle) -> ConflictDto {
         result: None,
         resolved: false,
         resolved_by: None,
+        now: None,
+        detail: None,
     }
 }
 
