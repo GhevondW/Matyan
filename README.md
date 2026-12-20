@@ -6,17 +6,34 @@ Git is the only storage and transport. There is no database server, no daemon an
 
 ## Status
 
-Version 0.1.0. Every milestone of [docs/plan.md](docs/plan.md) is implemented, M0 to M6: the data format and fold, the CLI, the MCP server, sync between machines, the agent workflow, the import of task files, and the TUI. CI runs every test on Linux, macOS and Windows. Next: Matyan tracks its own development ([T-0070](tasks/T-0070-matyan-tracks-itself.md)). The specs and most ADRs are still drafts (`proposed`), and there are no release binaries yet.
+Version 0.1.0. Every milestone of [docs/plan.md](docs/plan.md) is implemented, M0 to M6: the data format and fold, the CLI, the MCP server, sync between machines, the agent workflow, the import of task files, and the TUI. CI runs every test on Linux (x86_64 and aarch64, glibc and musl), macOS and Windows, and each tag `v<version>` publishes release binaries for the five targets below. Next: Matyan tracks its own development ([T-0070](tasks/T-0070-matyan-tracks-itself.md)). The specs and most ADRs are still drafts (`proposed`).
 
 ## Install
 
-Matyan needs Rust 1.100 or later to build and git 2.31 or later to run. From a clone of this repository:
+Matyan is one binary and needs git 2.31 or later to run. On Linux or macOS:
 
 ```sh
-cargo install --path crates/matyan-cli
+curl -fsSL https://raw.githubusercontent.com/GhevondW/Matyan/main/install.sh | sh
 ```
 
-This installs the `matyan` binary into `~/.cargo/bin` (add `--locked` to build with the exact dependency versions of `Cargo.lock`). Inside the repository, `rust-toolchain.toml` pins Rust 1.100.1, which rustup installs on first use.
+On Windows, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/GhevondW/Matyan/main/install.ps1 | iex
+```
+
+The installer downloads the archive for your OS and CPU from the [latest release](https://github.com/GhevondW/Matyan/releases/latest), checks it against the release's `SHA256SUMS`, and copies the binary into `~/.local/bin` without sudo; it tells you if that directory is not on your PATH yet. Environment variables change that: `MATYAN_VERSION` installs another version and `MATYAN_INSTALL_DIR` another directory, as in `curl -fsSL .../install.sh | MATYAN_VERSION=0.1.0 sh`.
+
+To install by hand, download `matyan-<version>-<target>.tar.gz` (`.zip` on Windows) and `SHA256SUMS` from the release, check the archive with `sha256sum -c --ignore-missing SHA256SUMS` (`shasum -a 256 -c --ignore-missing SHA256SUMS` on macOS), and copy the `matyan` binary inside it to a directory on your PATH. The targets are `x86_64-unknown-linux-musl` and `aarch64-unknown-linux-musl` (static binaries for any Linux distribution), `aarch64-apple-darwin` (Apple silicon), `x86_64-apple-darwin` (Intel Macs) and `x86_64-pc-windows-msvc`. On macOS, a binary downloaded with a browser is quarantined; `xattr -d com.apple.quarantine matyan` clears that (the installer downloads with curl, so it does not need this).
+
+To build from source instead, with Rust 1.100 or later:
+
+```sh
+git clone https://github.com/GhevondW/Matyan && cd Matyan
+cargo install --locked --path crates/matyan-cli
+```
+
+This installs the `matyan` binary into `~/.cargo/bin`; `--locked` builds with the exact dependency versions of `Cargo.lock`. Inside the repository, `rust-toolchain.toml` pins Rust 1.100.1, which rustup installs on first use. `cargo install --git` does not work for this repository: it uses SHA-256 object IDs, which cargo's git client cannot fetch.
 
 ## Quick start
 

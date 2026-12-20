@@ -1,0 +1,224 @@
+name: release
+
+# A tag v<version> builds the release binaries, tests that each one runs, and publishes
+# them with SHA256SUMS as a GitHub release. A manual run (workflow_dispatch) is a dry run:
+# it builds and checks everything and uploads the archives as workflow artifacts, but
+# creates no release.
+#
+# Actions used here: actions/upload-artifact and actions/download-artifact are GitHub's own.
+# There is no build cache, so a release is always a clean build. The checkout is plain git,
+# as in ci.yml: this repository uses SHA-256 objects, and actions/checkout fails on them.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Check out (SHA-256 repository, fetched by ref)
+        shell: bash
+        run: |
+          git config --global core.autocrlf false
+          git init --quiet --object-format=sha256 .
+          git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
+          git fetch --quiet --depth=1 origin "${{ github.ref }}"
+          git checkout --quiet --detach FETCH_HEAD
+          git log -1 --format='checked out %H'
+      - name: Read the workspace version; a tag must be v + that version
+        id: version
+        shell: bash
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          version="$(python3 -I -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')"
+          echo "workspace version: $version"
+          if [ "$REF_TYPE" = tag ] && [ "$REF_NAME" != "v$version" ]; then
+            echo "::error::tag $REF_NAME does not match the workspace version: expected v$version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: build (${{ matrix.target }})
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-musl
+            os: ubuntu-latest
+          - target: aarch64-unknown-linux-musl
+            os: ubuntu-24.04-arm
+          - target: aarch64-apple-darwin
+            os: macos-latest
+          - target: x86_64-apple-darwin
+            os: macos-latest
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      TARGET: ${{ matrix.target }}
+      VERSION: ${{ needs.version.outputs.version }}
+      # The bundled SQLite is C: compile it against musl.
+      CC_x86_64_unknown_linux_musl: musl-gcc
+      CC_aarch64_unknown_linux_musl: musl-gcc
+      # Link the C runtime statically, so the binary needs no Visual C++ redistributable.
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - name: Check out (SHA-256 repository, fetched by ref)
+        shell: bash
+        run: |
+          git config --global core.autocrlf false
+          git init --quiet --object-format=sha256 .
+          git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
+          git fetch --quiet --depth=1 origin "${{ github.ref }}"
+          git checkout --quiet --detach FETCH_HEAD
+          git log -1 --format='checked out %H'
+      - name: Install rustup if the runner image has none
+        shell: bash
+        run: |
+          if ! command -v rustup >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+      - name: Install the pinned Rust toolchain (rust-toolchain.toml)
+        shell: bash
+        run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy --target "$TARGET"
+      - name: Install musl-gcc
+        if: endsWith(matrix.target, '-musl')
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools
+      - name: Build
+        shell: bash
+        run: cargo build --release --locked -p matyan-cli --target "$TARGET"
+      - name: Smoke test (version, init, create, list in a new git repository)
+        shell: bash
+        run: |
+          set -euo pipefail
+          exe=; [ "$RUNNER_OS" = Windows ] && exe=.exe
+          bin="$PWD/target/$TARGET/release/matyan$exe"
+          case "$TARGET" in *-linux-musl)
+            file "$bin" || true
+            # A static binary (static-pie included) has no program interpreter.
+            headers="$(readelf -lW "$bin")"
+            case "$headers" in *"program interpreter"*) echo "::error::$bin is not static"; exit 1 ;; esac
+          esac
+          # With the static CRT, no DLL of the Visual C++ or universal C runtime is imported.
+          if [ "$RUNNER_OS" = Windows ] && grep -aqiE 'vcruntime[0-9]+\.dll|api-ms-win-crt-' "$bin"; then
+            echo "::error::$bin imports the C runtime from a DLL"
+            exit 1
+          fi
+          if [ "$TARGET" = x86_64-apple-darwin ] && [ "$(uname -m)" = arm64 ] && ! arch -x86_64 /usr/bin/true 2>/dev/null; then
+            echo "::warning::Rosetta is not installed on this runner; $TARGET was built but not run"
+            exit 0
+          fi
+          out="$("$bin" --version)"
+          echo "$out"
+          if [ "$out" != "matyan $VERSION" ]; then echo "::error::expected 'matyan $VERSION'"; exit 1; fi
+          work="$(mktemp -d)"
+          if command -v cygpath >/dev/null 2>&1; then work="$(cygpath -m "$work")"; fi
+          unset CLAUDECODE MATYAN_AGENT MATYAN_SESSION MATYAN_MANIFEST
+          export MATYAN_HOME="$work/home"
+          git init --quiet "$work/repo"
+          cd "$work/repo"
+          "$bin" init --prefix sm
+          "$bin" create "Smoke test" -p 1
+          "$bin" list | tee "$work/list.txt"
+          grep -q "Smoke test" "$work/list.txt"
+      - name: Package (tar.gz)
+        if: runner.os != 'Windows'
+        id: tar
+        shell: bash
+        run: |
+          set -euo pipefail
+          name="matyan-$VERSION-$TARGET"
+          mkdir -p "dist/$name"
+          cp "target/$TARGET/release/matyan" LICENSE README.md "dist/$name/"
+          cd dist
+          export COPYFILE_DISABLE=1
+          if [ "$RUNNER_OS" = macOS ]; then tar --no-xattrs -czf "$name.tar.gz" "$name"; else tar -czf "$name.tar.gz" "$name"; fi
+          tar -tzvf "$name.tar.gz"
+          echo "archive=dist/$name.tar.gz" >> "$GITHUB_OUTPUT"
+      - name: Package (zip)
+        if: runner.os == 'Windows'
+        id: zip
+        shell: pwsh
+        run: |
+          $name = "matyan-$env:VERSION-$env:TARGET"
+          New-Item -ItemType Directory -Force -Path "dist/$name" | Out-Null
+          Copy-Item "target/$env:TARGET/release/matyan.exe", LICENSE, README.md -Destination "dist/$name"
+          Compress-Archive -Path "dist/$name" -DestinationPath "dist/$name.zip"
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [System.IO.Compression.ZipFile]::OpenRead("$PWD/dist/$name.zip").Entries | ForEach-Object { "$($_.Length)`t$($_.FullName)" }
+          "archive=dist/$name.zip" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: matyan-${{ matrix.target }}
+          path: ${{ steps.tar.outputs.archive || steps.zip.outputs.archive }}
+          if-no-files-found: error
+
+  release:
+    name: release
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: matyan-*
+          path: dist
+          merge-multiple: true
+      - name: Write SHA256SUMS
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          sha256sum matyan-* > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ needs.version.outputs.version }}
+          path: dist/*
+          if-no-files-found: error
+      - name: Create the GitHub release
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          cat > notes.md <<EOF
+          Matyan $VERSION: binaries for Linux (x86_64 and aarch64, static with musl), macOS (Apple silicon and Intel) and Windows (x86_64).
+
+          Install on Linux or macOS:
+
+          \`\`\`sh
+          curl -fsSL https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/install.sh | sh
+          \`\`\`
+
+          On Windows, in PowerShell:
+
+          \`\`\`powershell
+          irm https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/install.ps1 | iex
+          \`\`\`
+
+          Or download the archive for your platform below and check it against \`SHA256SUMS\`.
+          EOF
+          prerelease=
+          case "$VERSION" in *-*) prerelease=--prerelease ;; esac
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Matyan $VERSION" --notes-file notes.md $prerelease
