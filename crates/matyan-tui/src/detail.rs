@@ -1,5 +1,6 @@
 //! The ticket detail screen (ui.md section 5).
 
+use std::cell::Cell;
 use std::collections::BTreeSet;
 
 use ratatui::buffer::Buffer;
@@ -32,6 +33,9 @@ pub(crate) struct DetailState {
     pub detail: TicketDetail,
     pub focus: Section,
     pub desc_scroll: usize,
+    /// The description's line count as last drawn, wrapped to the screen's width: the limit of
+    /// `desc_scroll` (a long line wraps into many).
+    pub desc_rows: Cell<usize>,
     /// The selected note; `None` follows the newest.
     pub note: Option<usize>,
     pub ask: usize,
@@ -46,6 +50,7 @@ impl DetailState {
             detail,
             focus: Section::Description,
             desc_scroll: 0,
+            desc_rows: Cell::new(0),
             note: None,
             ask: 0,
             changed: BTreeSet::new(),
@@ -191,7 +196,7 @@ impl<B: UiBackend> App<B> {
             if let Some(d) = self.detail_mut() {
                 match d.focus {
                     Section::Fields | Section::Description => {
-                        let n = d.detail.description.lines().count();
+                        let n = d.detail.description.lines().count().max(d.desc_rows.get());
                         d.desc_scroll = (d.desc_scroll as isize + delta)
                             .clamp(0, n.saturating_sub(1) as isize)
                             as usize;
@@ -271,19 +276,19 @@ impl<B: UiBackend> App<B> {
             Some('l') => self.set_prompt(
                 &id,
                 "Labels: +x -y, or a comma-separated list that replaces them",
-                PromptPurpose::Labels(id.clone()),
+                PromptPurpose::Labels,
                 &detail.summary.labels,
             ),
             Some('d') => self.set_prompt(
                 &id,
                 "Dependencies: +<id> -<id>",
-                PromptPurpose::Deps(id.clone()),
+                PromptPurpose::Deps,
                 &detail.deps.iter().map(|d| d.id.clone()).collect::<Vec<_>>(),
             ),
             Some('L') => self.set_prompt(
                 &id,
                 "Links: +kind:target -kind:target",
-                PromptPurpose::Links(id.clone()),
+                PromptPurpose::Links,
                 &detail.links,
             ),
             Some('c') => {
@@ -356,7 +361,14 @@ impl<B: UiBackend> App<B> {
         }));
     }
 
-    fn set_prompt(&mut self, id: &str, label: &str, purpose: PromptPurpose, current: &[String]) {
+    /// A one-line prompt for a set, filled in with the elements on screen, which it remembers.
+    fn set_prompt(
+        &mut self,
+        id: &str,
+        label: &str,
+        purpose: fn(String, Vec<String>) -> PromptPurpose,
+        current: &[String],
+    ) {
         if self.refuse_read_only() {
             return;
         }
@@ -364,7 +376,7 @@ impl<B: UiBackend> App<B> {
             title: format!("{id}: {}", label.split(':').next().unwrap_or(label)),
             label: label.to_string(),
             input: LineInput::new(&current.join(", ")),
-            purpose,
+            purpose: purpose(id.to_string(), current.to_vec()),
         }));
     }
 
@@ -597,6 +609,7 @@ pub(crate) fn render<B: UiBackend>(app: &App<B>, d: &DetailState, buf: &mut Buff
     } else {
         text::wrap(&d.detail.description, tw)
     };
+    d.desc_rows.set(desc.len());
     let asks: Vec<(usize, String)> = d
         .detail
         .asks

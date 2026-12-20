@@ -16,7 +16,7 @@ use crate::draw::{self, style};
 use crate::input::TextArea;
 use crate::keys::{self, ch};
 use crate::model::{ConflictInfo, ConflictKind, Snapshot};
-use crate::review::{label, row_name, side_word};
+use crate::review::{PICKABLE, label, row_name, side_word};
 use crate::text;
 
 /// The inbox's cursor.
@@ -373,6 +373,7 @@ fn bulk_choice(c: &ConflictInfo, choice: BulkChoice) -> Result<ResolveChoice, St
         .map(|(i, _)| i)
         .collect();
     match picks.as_slice() {
+        [i] if *i >= PICKABLE => Err("its candidate is past z: use matyan resolve --pick".into()),
         [i] => Ok(ResolveChoice::Pick(label(*i))),
         [] if want_ours => Err("no candidate from this machine".into()),
         [] => Err("no candidate from elsewhere".into()),

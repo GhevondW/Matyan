@@ -84,9 +84,12 @@ pub(crate) enum PromptPurpose {
         field: String,
         seen: Value,
     },
-    Labels(String),
-    Deps(String),
-    Links(String),
+    /// A set of a ticket, with the elements the prompt showed: a list that replaces the set is
+    /// compared with those, so an element someone else added meanwhile is not removed (ui.md
+    /// section 5, editing rules).
+    Labels(String, Vec<String>),
+    Deps(String, Vec<String>),
+    Links(String, Vec<String>),
     /// `e` on a field conflict.
     ConflictValue {
         conflict: String,
@@ -97,7 +100,7 @@ pub(crate) enum PromptPurpose {
     },
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct TextBox {
     pub title: String,
     pub area: TextArea,
@@ -127,6 +130,8 @@ pub(crate) enum ConfirmAction {
     Write(Box<TicketUpdate>),
     /// Discard staged conflict choices, then go.
     Discard(Nav),
+    /// Discard staged conflict choices, then switch to the project of this manifest.
+    Switch(String),
 }
 
 #[derive(Debug)]
@@ -137,7 +142,7 @@ pub(crate) struct AnswerBox {
 }
 
 /// The new-ticket form (`n`).
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct NewForm {
     pub title: LineInput,
     pub ticket_type: LineInput,
@@ -275,7 +280,12 @@ impl<B: UiBackend> App<B> {
                 if esc {
                     None
                 } else if keys::ctrl(k, 's') {
-                    self.text_done(t);
+                    // The box stays open while it writes: if the write fails, the text is
+                    // still there to try again (behind the lock box, if that is the error).
+                    self.overlay = Some(Overlay::TextBox(t.clone()));
+                    if self.text_done(t) && matches!(self.overlay, Some(Overlay::TextBox(_))) {
+                        self.overlay = None;
+                    }
                     None
                 } else if keys::ctrl(k, 'e') {
                     self.open_editor(t.area.text(), "md", EditPurpose::TextBox);
@@ -295,7 +305,7 @@ impl<B: UiBackend> App<B> {
             Overlay::Form(mut f) => self.form_key(k, &mut f).then_some(Overlay::Form(f)),
             Overlay::Save(s) => {
                 if k.code == KeyCode::Enter {
-                    self.save_review(s.update);
+                    self.save_review(s);
                     None
                 } else if esc {
                     None
@@ -305,19 +315,7 @@ impl<B: UiBackend> App<B> {
             }
             Overlay::Bulk(b) => {
                 if k.code == KeyCode::Enter {
-                    let n = b.updates.len();
-                    let mut written = 0;
-                    for u in b.updates {
-                        if self.write_update(u) {
-                            written += 1;
-                        }
-                    }
-                    self.toasts.clear();
-                    self.toast = None;
-                    self.say(format!(
-                        "wrote {} of {n}",
-                        text::count(written, "change", "changes")
-                    ));
+                    self.write_bulk(b.updates);
                     None
                 } else if esc {
                     None
@@ -339,8 +337,12 @@ impl<B: UiBackend> App<B> {
                                 .find(|c| &c.id == cf)
                                 .map(|c| c.ticket.clone());
                             match ticket {
-                                Some(t) => self.open_review(&t, Some(cf)),
-                                None => self.navigate(Nav::Inbox),
+                                // Opening it would replace the review showing: with staged
+                                // choices, go by the inbox, which asks first.
+                                Some(t) if self.staged_choices() == 0 => {
+                                    self.open_review(&t, Some(cf))
+                                }
+                                _ => self.navigate(Nav::Inbox),
                             }
                         } else {
                             self.navigate(Nav::Inbox);
@@ -368,7 +370,9 @@ impl<B: UiBackend> App<B> {
                             self.say("this project is open");
                         } else {
                             let m = p.manifest.clone();
-                            self.switch_project(&m);
+                            if !self.ask_discard(ConfirmAction::Switch(m.clone())) {
+                                self.switch_project(&m);
+                            }
                         }
                     }
                     None
@@ -435,28 +439,21 @@ impl<B: UiBackend> App<B> {
                 }
                 self.write_guarded(u, &field, &seen);
             }
-            PromptPurpose::Labels(t) | PromptPurpose::Deps(t) | PromptPurpose::Links(t) => {
-                let d = self.backend.ticket(&t).ok();
-                let current: Vec<String> = match (kind, &d) {
-                    (_, None) => Vec::new(),
-                    (0, Some(d)) => d.summary.labels.clone(),
-                    (1, Some(d)) => d.deps.iter().map(|x| x.id.clone()).collect(),
-                    (_, Some(d)) => d.links.clone(),
-                };
-                match crate::detail::parse_set_edit(&input, &current) {
-                    Ok(changes) if changes.is_empty() => self.say("nothing changed"),
-                    Ok(changes) => {
-                        let mut u = TicketUpdate::new(t);
-                        match kind {
-                            0 => u.labels = changes,
-                            1 => u.deps = changes,
-                            _ => u.links = changes,
-                        }
-                        self.write_update(u);
+            PromptPurpose::Labels(t, seen)
+            | PromptPurpose::Deps(t, seen)
+            | PromptPurpose::Links(t, seen) => match crate::detail::parse_set_edit(&input, &seen) {
+                Ok(changes) if changes.is_empty() => self.say("nothing changed"),
+                Ok(changes) => {
+                    let mut u = TicketUpdate::new(t);
+                    match kind {
+                        0 => u.labels = changes,
+                        1 => u.deps = changes,
+                        _ => u.links = changes,
                     }
-                    Err(e) => self.say(e),
+                    self.write_update(u);
                 }
-            }
+                Err(e) => self.say(e),
+            },
             PromptPurpose::ConflictValue { conflict } => {
                 self.review_value_entered(&conflict, &input, false)
             }
@@ -466,28 +463,29 @@ impl<B: UiBackend> App<B> {
         }
     }
 
-    fn text_done(&mut self, t: TextBox) {
+    /// `Ctrl-S` in a multi-line box. Returns whether the box can close: false when the write
+    /// failed, so that the text is not lost.
+    fn text_done(&mut self, t: TextBox) -> bool {
         let body = t.area.text();
         let body = body.trim_end_matches('\n').to_string();
         if body.trim().is_empty() {
-            return self.say("nothing written: the text is empty");
+            self.say("nothing written: the text is empty");
+            return true;
         }
         match t.purpose {
             TextPurpose::Comment(id) => {
                 let mut u = TicketUpdate::new(id);
                 u.comment = Some(body);
-                self.write_update(u);
+                self.write_update(u)
             }
             TextPurpose::Return(id) => {
                 let status = self.snap.settings.default_status.clone();
                 let mut u = TicketUpdate::new(id);
                 u.status = Some(status);
                 u.comment = Some(body);
-                self.write_update(u);
+                self.write_update(u)
             }
-            TextPurpose::OwnAnswer(ask) => {
-                self.write_with(|b| b.answer(&ask.id, &body));
-            }
+            TextPurpose::OwnAnswer(ask) => self.write_with(|b| b.answer(&ask.id, &body)).is_some(),
         }
     }
 
@@ -512,6 +510,43 @@ impl<B: UiBackend> App<B> {
                 }
                 self.navigate_now(nav);
             }
+            ConfirmAction::Switch(manifest) => self.switch_project(&manifest),
+        }
+    }
+
+    /// Writes the bulk resolutions of section 6.5, one change per ticket, and reports them in
+    /// one toast, followed by each write that failed and each resolution that was skipped.
+    fn write_bulk(&mut self, updates: Vec<TicketUpdate>) {
+        if self.refuse_read_only() {
+            return;
+        }
+        let n = updates.len();
+        let mut written = 0;
+        let mut notes: Vec<String> = Vec::new();
+        let mut locked: Option<UiError> = None;
+        for u in updates {
+            let id = u.id.clone();
+            match self.backend.update(u) {
+                Ok(report) => {
+                    written += 1;
+                    notes.extend(report.skipped);
+                }
+                Err(e) if e.is_locked() => {
+                    locked.get_or_insert(e);
+                }
+                Err(e) => notes.push(format!("{id}: {e}")),
+            }
+        }
+        self.reload(true);
+        self.say(format!(
+            "wrote {} of {n}",
+            text::count(written, "change", "changes")
+        ));
+        for m in notes {
+            self.say(m);
+        }
+        if let Some(e) = locked {
+            self.show_error(e);
         }
     }
 
@@ -608,10 +643,16 @@ impl<B: UiBackend> App<B> {
                         .then(|| f.status.clone()),
                     description: f.description.clone(),
                 };
-                if let Some(report) = self.write_with(|b| b.create(new))
-                    && let Some(id) = report.ticket
-                {
-                    self.select_on_board(&id);
+                // The form stays open while it writes: if the write fails, what was typed is
+                // still there (behind the lock box, if that is the error).
+                self.overlay = Some(Overlay::Form(f.clone()));
+                if let Some(report) = self.write_with(|b| b.create(new)) {
+                    if matches!(self.overlay, Some(Overlay::Form(_))) {
+                        self.overlay = None;
+                    }
+                    if let Some(id) = report.ticket {
+                        self.select_on_board(&id);
+                    }
                 }
                 return false;
             }
@@ -643,12 +684,16 @@ impl<B: UiBackend> App<B> {
                 f.labels.key(k);
             }
             _ => {
+                // The project's `statuses` may be an empty list (format.md section 9).
                 let names = self.status_names();
                 let i = names.iter().position(|n| *n == f.status).unwrap_or(0);
-                match k.code {
-                    KeyCode::Left => f.status = names[i.saturating_sub(1)].clone(),
-                    KeyCode::Right => f.status = names[(i + 1).min(names.len() - 1)].clone(),
-                    _ => {}
+                let to = match k.code {
+                    KeyCode::Left => names.get(i.saturating_sub(1)),
+                    KeyCode::Right => names.get((i + 1).min(names.len().saturating_sub(1))),
+                    _ => None,
+                };
+                if let Some(s) = to {
+                    f.status = s.clone();
                 }
             }
         }
@@ -682,8 +727,8 @@ impl Prompt {
     /// 0 labels, 1 deps, 2 links.
     fn purpose_kind(&self) -> u8 {
         match self.purpose {
-            PromptPurpose::Labels(_) => 0,
-            PromptPurpose::Deps(_) => 1,
+            PromptPurpose::Labels(..) => 0,
+            PromptPurpose::Deps(..) => 1,
             _ => 2,
         }
     }
@@ -865,16 +910,39 @@ pub(crate) fn render<B: UiBackend>(app: &App<B>, buf: &mut Buffer, area: Rect) {
     }
 }
 
+/// The part of a line of input that fits in `w` cells with the cursor (before `chars[cursor]`)
+/// visible: the text shown, and the cursor's offset in cells from its start. Widths are
+/// counted in cells, not characters, so wide characters (CJK, emoji) scroll right too.
+fn input_window(chars: &[char], cursor: usize, w: usize) -> (String, usize) {
+    let cells = |c: char| text::width(&text::clean(c.encode_utf8(&mut [0u8; 4])));
+    let cursor = cursor.min(chars.len());
+    // Leave a cell for the cursor itself.
+    let room = w.saturating_sub(1);
+    let (mut start, mut before) = (cursor, 0);
+    while start > 0 && before + cells(chars[start - 1]) <= room {
+        start -= 1;
+        before += cells(chars[start]);
+    }
+    let mut shown = String::new();
+    let mut used = 0;
+    for &c in &chars[start..] {
+        if used + cells(c) > w {
+            break;
+        }
+        shown.push(c);
+        used += cells(c);
+    }
+    (shown, before)
+}
+
 fn draw_input(buf: &mut Buffer, x: u16, y: u16, w: u16, input: &LineInput) {
-    let t = input.text();
-    let chars: Vec<char> = t.chars().collect();
+    let chars: Vec<char> = input.text().chars().collect();
     // Scroll so the cursor is visible.
-    let wv = usize::from(w.saturating_sub(3));
-    let start = input.cursor().saturating_sub(wv);
-    let shown: String = chars.iter().skip(start).take(wv).collect();
+    let wv = w.saturating_sub(3);
+    let (shown, at) = input_window(&chars, input.cursor(), usize::from(wv));
     draw::put(buf, x, y, "> ", 2, style::bold());
-    draw::put(buf, x + 2, y, &shown, w.saturating_sub(2), Style::default());
-    let cx = x + 2 + text::width(&chars[start..input.cursor()].iter().collect::<String>()) as u16;
+    draw::put(buf, x + 2, y, &shown, wv, Style::default());
+    let cx = x + 2 + at as u16;
     if cx < x + w {
         draw::restyle(buf, cx, y, 1, style::selected());
     }
@@ -889,22 +957,20 @@ fn render_text_box(buf: &mut Buffer, area: Rect, t: &TextBox) {
     draw::boxed(buf, r, Some(&t.title));
     let (row, col) = t.area.cursor();
     let start = row.saturating_sub(body_h - 1);
+    let tw = r.width.saturating_sub(4);
     for (k, l) in lines.iter().enumerate().skip(start).take(body_h) {
         let y = r.y + 1 + (k - start) as u16;
-        draw::put(
-            buf,
-            r.x + 2,
-            y,
-            l,
-            r.width.saturating_sub(4),
-            Style::default(),
-        );
         if k == row {
-            let before: String = l.chars().take(col).collect();
-            let cx = r.x + 2 + text::width(&before) as u16;
+            // The cursor's line scrolls sideways so the cursor stays in the box.
+            let chars: Vec<char> = l.chars().collect();
+            let (shown, at) = input_window(&chars, col, usize::from(tw));
+            draw::put(buf, r.x + 2, y, &shown, tw, Style::default());
+            let cx = r.x + 2 + at as u16;
             if cx < r.right() - 1 {
                 draw::restyle(buf, cx, y, 1, style::selected());
             }
+        } else {
+            draw::put(buf, r.x + 2, y, l, tw, Style::default());
         }
     }
     draw::put(
@@ -1043,10 +1109,11 @@ fn render_form<B: UiBackend>(app: &App<B>, buf: &mut Buffer, area: Rect, f: &New
 
 fn draw_field(buf: &mut Buffer, x: u16, y: u16, w: u16, input: &LineInput, focused: bool) {
     if focused {
-        let t: String = input.text();
-        draw::put(buf, x, y, &t, w, style::bold());
-        let before: String = t.chars().take(input.cursor()).collect();
-        let cx = x + text::width(&before) as u16;
+        // Scroll so the cursor is visible.
+        let chars: Vec<char> = input.text().chars().collect();
+        let (shown, at) = input_window(&chars, input.cursor(), usize::from(w));
+        draw::put(buf, x, y, &shown, w, style::bold());
+        let cx = x + at as u16;
         if cx < x + w {
             draw::restyle(buf, cx, y, 1, style::selected());
         }
@@ -1197,4 +1264,33 @@ fn render_help<B: UiBackend>(app: &App<B>, buf: &mut Buffer, area: Rect) {
     let max_lines = usize::from(area.height.saturating_sub(2));
     lines.truncate(max_lines);
     draw::text_box(buf, area, &format!("Keys: {name}"), &lines, None);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn window(s: &str, cursor: usize, w: usize) -> (String, usize) {
+        input_window(&s.chars().collect::<Vec<_>>(), cursor, w)
+    }
+
+    #[test]
+    fn an_input_scrolls_by_cells() {
+        // Short text: all of it, the cursor after it.
+        assert_eq!(window("abc", 3, 10), ("abc".into(), 3));
+        // The cursor at the end of a long line: the end shows, with a cell for the cursor.
+        assert_eq!(window("abcdefghij", 10, 5), ("ghij".into(), 4));
+        // At the start: the start shows.
+        assert_eq!(window("abcdefghij", 0, 5), ("abcde".into(), 0));
+        // Wide characters take two cells each.
+        assert_eq!(window("漢字漢字漢字", 6, 7), ("字漢字".into(), 6));
+        assert_eq!(window("漢字漢字漢字", 0, 5), ("漢字".into(), 0));
+        // Combining marks take none.
+        assert_eq!(
+            window("e\u{301}e\u{301}", 4, 3),
+            ("e\u{301}e\u{301}".into(), 2)
+        );
+        // No room at all.
+        assert_eq!(window("abc", 3, 0), (String::new(), 0));
+    }
 }

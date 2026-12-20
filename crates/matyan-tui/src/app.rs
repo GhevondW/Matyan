@@ -126,10 +126,15 @@ pub struct App<B: UiBackend> {
     pub(crate) overlay: Option<Overlay>,
     /// A sync result waiting for the box in front of it to close.
     pub(crate) queued_sync_box: Option<Overlay>,
+    /// An edit (a text box, the new-ticket form) behind the write-lock box: it comes back when
+    /// that box closes, so what was typed is not lost.
+    pub(crate) resume_box: Option<Overlay>,
     pub(crate) toast: Option<Toast>,
     pub(crate) toasts: VecDeque<String>,
     pub(crate) sync: SyncState,
     pub(crate) last_refresh_ms: u64,
+    /// The error the last timed refresh showed, so that it is not repeated every two seconds.
+    pub(crate) refresh_error: Option<String>,
     /// Tickets shown in bold until the given time.
     pub(crate) changed: HashMap<String, u64>,
     pub(crate) editor: Option<EditorRequest>,
@@ -156,10 +161,12 @@ impl<B: UiBackend> App<B> {
             stack: Vec::new(),
             overlay: None,
             queued_sync_box: None,
+            resume_box: None,
             toast: None,
             toasts: VecDeque::new(),
             sync: SyncState::default(),
             last_refresh_ms: now_ms,
+            refresh_error: None,
             changed: HashMap::new(),
             editor: None,
             editing: None,
@@ -199,18 +206,43 @@ impl<B: UiBackend> App<B> {
             Mode::Invalid(_) | Mode::Broken(_) => return self.invalid_key(&key),
             Mode::Open => {}
         }
-        if self.overlay.is_some() {
-            self.overlay_key(&key);
-            self.show_queued_sync_box();
-            return;
-        }
+        // `Ctrl-C` quits at once, from a box too; staged conflict choices still ask first
+        // (ui.md section 3).
         if keys::ctrl(&key, 'c') {
             return self.navigate(Nav::Quit);
+        }
+        if self.overlay.is_some() {
+            self.overlay_key(&key);
+            if self.overlay.is_none() {
+                self.overlay = self.resume_box.take();
+            }
+            self.show_queued_sync_box();
+            return;
         }
         if self.screen_key(&key) {
             return;
         }
         self.global_key(&key);
+    }
+
+    /// Handles pasted text (bracketed paste): it goes into the open text input as text, never
+    /// as keys, so a line break in it doesn't save a prompt and the rest doesn't run as
+    /// commands. Outside an input a paste does nothing.
+    pub fn handle_paste(&mut self, pasted: &str) {
+        if self.mode != Mode::Open {
+            return;
+        }
+        match &mut self.overlay {
+            Some(Overlay::Prompt(p)) => p.input.insert_str(pasted),
+            Some(Overlay::TextBox(t)) => t.area.insert_str(pasted),
+            Some(Overlay::Form(f)) => match f.focus {
+                0 => f.title.insert_str(pasted),
+                1 => f.ticket_type.insert_str(pasted),
+                3 => f.labels.insert_str(pasted),
+                _ => {}
+            },
+            _ => {}
+        }
     }
 
     /// Advances the clock: toasts expire, local data is refreshed every two seconds, the sync
@@ -476,22 +508,36 @@ impl<B: UiBackend> App<B> {
         }
     }
 
+    /// The choices staged in the conflict review showing, if it is showing.
+    pub(crate) fn staged_choices(&self) -> usize {
+        match self.stack.last() {
+            Some(Screen::Review(r)) => r.staged_count(),
+            _ => 0,
+        }
+    }
+
+    /// Asks `discard N staged choices? y/N` before `action`, if the conflict review has staged
+    /// choices. Returns whether it asked.
+    pub(crate) fn ask_discard(&mut self, action: crate::dialogs::ConfirmAction) -> bool {
+        let staged = self.staged_choices();
+        if staged == 0 {
+            return false;
+        }
+        self.overlay = Some(Overlay::Confirm(crate::dialogs::Confirm {
+            lines: vec![format!(
+                "discard {}? y/N",
+                text::count(staged, "staged choice", "staged choices")
+            )],
+            action,
+        }));
+        true
+    }
+
     /// Moves between screens, asking first when the conflict review has staged choices.
     pub(crate) fn navigate(&mut self, nav: Nav) {
-        if let Some(Screen::Review(r)) = self.stack.last() {
-            let staged = r.staged_count();
-            if staged > 0 {
-                self.overlay = Some(Overlay::Confirm(crate::dialogs::Confirm {
-                    lines: vec![format!(
-                        "discard {}? y/N",
-                        text::count(staged, "staged choice", "staged choices")
-                    )],
-                    action: crate::dialogs::ConfirmAction::Discard(nav),
-                }));
-                return;
-            }
+        if !self.ask_discard(crate::dialogs::ConfirmAction::Discard(nav)) {
+            self.navigate_now(nav);
         }
-        self.navigate_now(nav);
     }
 
     pub(crate) fn navigate_now(&mut self, nav: Nav) {
@@ -547,9 +593,22 @@ impl<B: UiBackend> App<B> {
     pub(crate) fn refresh_now(&mut self, force: bool) {
         self.last_refresh_ms = self.now_ms;
         match self.backend.refresh() {
-            Ok(changed) if changed || force => self.reload(false),
-            Ok(_) => {}
-            Err(e) => self.show_error(e),
+            Ok(changed) => {
+                self.refresh_error = None;
+                if changed || force {
+                    self.reload(false);
+                }
+            }
+            // The timer tries again in two seconds: a busy write lock (a sync, another process)
+            // is not worth a box, and an error that stays is shown once, not every two seconds.
+            Err(e) if !force && e.is_locked() => {}
+            Err(e) => {
+                let text = e.to_string();
+                if force || self.refresh_error.as_deref() != Some(text.as_str()) {
+                    self.refresh_error = Some(text);
+                    self.show_error(e);
+                }
+            }
         }
     }
 
@@ -558,7 +617,10 @@ impl<B: UiBackend> App<B> {
     pub(crate) fn reload(&mut self, own: bool) {
         let new = match self.backend.snapshot() {
             Ok(s) => s,
-            Err(e) => return self.show_error(e),
+            // A toast, never the lock box: after a write that succeeded, `Nothing was written.
+            // Try again.` would be false and a retry would write twice. The next refresh sees
+            // the index moved and reads again.
+            Err(e) => return self.say(e.to_string()),
         };
         let old = std::mem::replace(&mut self.snap, new);
         let first = !self.loaded;
@@ -645,21 +707,31 @@ impl<B: UiBackend> App<B> {
     fn screens_after_reload(&mut self, own: bool) {
         let me = self.snap.me.clone();
         let mut gone = Vec::new();
+        let mut errors = Vec::new();
         for (i, screen) in self.stack.iter_mut().enumerate() {
-            match screen {
-                Screen::Detail(d) => match self.backend.ticket(&d.id) {
-                    Ok(new) => d.update(new, &me, own),
-                    Err(_) => gone.push(i),
-                },
-                Screen::Review(r) => match self.backend.ticket(&r.ticket) {
-                    Ok(new) => {
-                        let notes = r.update(new);
-                        self.toasts.extend(notes);
-                    }
-                    Err(_) => gone.push(i),
-                },
-                Screen::Inbox => {}
+            let read = match screen {
+                Screen::Detail(d) => self
+                    .backend
+                    .ticket(&d.id)
+                    .map(|new| d.update(new, &me, own)),
+                Screen::Review(r) => self.backend.ticket(&r.ticket).map(|new| {
+                    let notes = r.update(new, own);
+                    self.toasts.extend(notes);
+                }),
+                Screen::Inbox => Ok(()),
+            };
+            match read {
+                Ok(()) => {}
+                // Only a ticket that no longer exists closes its screen. Any other error (a
+                // busy write lock in the read's own refresh, ...) keeps the screen as it was,
+                // staged conflict choices included.
+                Err(e) if e.code == "E_NOT_FOUND" => gone.push(i),
+                Err(e) => errors.push(e.to_string()),
             }
+        }
+        errors.dedup();
+        for e in errors {
+            self.say(e);
         }
         if let Some(&first) = gone.first() {
             self.stack.truncate(first);
@@ -762,16 +834,25 @@ impl<B: UiBackend> App<B> {
         }
     }
 
-    /// Shows a backend error: a box for a busy write lock, a toast otherwise.
+    /// Shows a backend error: a box for a busy write lock (ui.md section 9), a toast otherwise.
+    /// An edit in progress is never lost: a text box or the form waits behind the lock box and
+    /// comes back when it closes; any other open box stays, and the error is a toast.
     pub(crate) fn show_error(&mut self, e: UiError) {
-        if e.is_locked() {
-            self.overlay = Some(Overlay::Message(crate::dialogs::Message {
-                title: "The write lock is busy".into(),
-                lines: vec![e.message, "Nothing was written. Try again.".into()],
-            }));
-        } else {
-            self.say(e.to_string());
+        if !e.is_locked() {
+            return self.say(e.to_string());
         }
+        match self.overlay.take() {
+            None => {}
+            Some(edit @ (Overlay::TextBox(_) | Overlay::Form(_))) => self.resume_box = Some(edit),
+            Some(other) => {
+                self.overlay = Some(other);
+                return self.say(e.to_string());
+            }
+        }
+        self.overlay = Some(Overlay::Message(crate::dialogs::Message {
+            title: "The write lock is busy".into(),
+            lines: vec![e.message, "Nothing was written. Try again.".into()],
+        }));
     }
 
     /// Queues a toast.
@@ -831,8 +912,12 @@ impl<B: UiBackend> App<B> {
 
     fn show_queued_sync_box(&mut self) {
         if self.overlay.is_none()
-            && let Some(b) = self.queued_sync_box.take()
+            && let Some(mut b) = self.queued_sync_box.take()
         {
+            // Its five seconds start when it shows, not when the sync ended.
+            if let Overlay::Sync(s) = &mut b {
+                s.opened_ms = self.now_ms;
+            }
             self.overlay = Some(b);
         }
     }
@@ -921,6 +1006,7 @@ impl<B: UiBackend> App<B> {
                 self.inbox = InboxState::default();
                 self.read_only = false;
                 self.loaded = false;
+                self.refresh_error = None;
                 self.open_gate();
             }
             Err(e) => self.show_error(e),
