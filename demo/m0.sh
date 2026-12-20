@@ -7,7 +7,7 @@ echo "== toolchain";      rustc --version; cargo --version
 echo "== fmt";            cargo fmt --all --check
 echo "== clippy";         cargo clippy --workspace --all-targets -- -D warnings
 echo "== tests";          cargo test --workspace --quiet
-echo "== binary";         cargo run --quiet -p matyan-cli --bin matyan
+echo "== binary";         cargo run --quiet -p matyan-cli --bin matyan -- --version
 if [ -f tools/refimpl/vectors.py ]; then
   echo "== golden test vectors (Python reference implementation)"
   python3 -I tools/refimpl/vectors.py verify
