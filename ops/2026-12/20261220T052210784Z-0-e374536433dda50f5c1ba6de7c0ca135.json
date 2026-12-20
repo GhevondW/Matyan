@@ -1,0 +1,1 @@
+{"actor":{"kind":"agent","machine":"ghevonds-macbook-air","name":"claude-code","session":"rv1"},"hlc":"2026-12-20T05:22:10.784Z/0","ops":[{"field":"status","t":"set","ticket":"mt-74wqx","value":"in_progress"},{"lease_s":1800,"t":"claim","ticket":"mt-74wqx"}],"replica":"aka51j379a","seen":{},"v":1}
