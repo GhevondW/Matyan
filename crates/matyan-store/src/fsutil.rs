@@ -178,13 +178,32 @@ pub fn canonicalize(path: &Path) -> Result<PathBuf> {
     Ok(strip_verbatim(canonical))
 }
 
-/// Canonicalizes `path` if it exists; otherwise makes it absolute without touching the disk.
+/// Canonicalizes `path` if it exists. Otherwise canonicalizes its longest existing ancestor and
+/// appends the missing components, so the result is the same before and after the path is
+/// created (a location key must not change when the data dir appears). If no ancestor can be
+/// resolved that way, the path is made absolute without touching the disk.
 pub(crate) fn canonical_or_absolute(path: &Path) -> Result<PathBuf> {
     if path.exists() {
-        canonicalize(path)
-    } else {
-        std::path::absolute(path).map_err(io_err("resolve the path", path))
+        return canonicalize(path);
     }
+    let absolute = std::path::absolute(path).map_err(io_err("resolve the path", path))?;
+    let mut missing = Vec::new();
+    let mut base = absolute.as_path();
+    while !base.exists() {
+        match (base.parent(), base.file_name()) {
+            (Some(parent), Some(name)) => {
+                missing.push(name.to_os_string());
+                base = parent;
+            }
+            // Nothing exists, or a `..` follows a missing component.
+            _ => return Ok(absolute),
+        }
+    }
+    let mut out = canonicalize(base)?;
+    for name in missing.iter().rev() {
+        out.push(name);
+    }
+    Ok(out)
 }
 
 #[cfg(windows)]
@@ -214,6 +233,45 @@ pub fn join_rel(base: &Path, rel: &str) -> PathBuf {
         out.push(seg);
     }
     out
+}
+
+/// [`join_rel`] for a relative path that comes from data, such as a path in a git tree: it
+/// refuses ([`Error::UnsafePath`]) any path that could name a file outside `base`, or one file
+/// in several ways. Refused: an empty, `.` or `..` segment (so also a leading or trailing `/`),
+/// a `\`, a NUL, and a segment that starts with a drive prefix such as `C:` (on Windows,
+/// joining one replaces the whole path). The empty string is `base` itself, as for the
+/// project directory at the root of a branch.
+pub fn join_rel_checked(base: &Path, rel: &str) -> Result<PathBuf> {
+    let refuse = |reason: &'static str| Error::UnsafePath {
+        rel_path: rel.to_string(),
+        reason,
+    };
+    if rel.is_empty() {
+        return Ok(base.to_path_buf());
+    }
+    if rel.contains('\\') {
+        return Err(refuse("it contains `\\`"));
+    }
+    if rel.contains('\0') {
+        return Err(refuse("it contains a NUL character"));
+    }
+    let mut out = base.to_path_buf();
+    for seg in rel.split('/') {
+        if seg.is_empty() || seg == "." || seg == ".." {
+            return Err(refuse("it has an empty, `.` or `..` segment"));
+        }
+        if has_drive_prefix(seg) {
+            return Err(refuse("it has a segment with a drive prefix such as `C:`"));
+        }
+        out.push(seg);
+    }
+    Ok(out)
+}
+
+/// Whether `s` starts with a Windows drive prefix: an ASCII letter and `:`.
+pub(crate) fn has_drive_prefix(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':'
 }
 
 /// A path as a string for records and messages (lossy for non-UTF-8 paths).
@@ -300,6 +358,56 @@ mod tests {
         );
         assert_eq!(join_rel(base, "."), base);
         assert_eq!(join_rel(base, "./a//b/"), base.join("a").join("b"));
+    }
+
+    #[test]
+    fn join_rel_checked_refuses_paths_that_could_leave_the_base() {
+        let base = Path::new("base");
+        assert_eq!(
+            join_rel_checked(base, "web/ops/2026-12/x.json").unwrap(),
+            base.join("web").join("ops").join("2026-12").join("x.json")
+        );
+        assert_eq!(join_rel_checked(base, "").unwrap(), base, "the root");
+        for bad in [
+            "../../x/ops/2026-12/y.json",
+            "a/../../x",
+            "..",
+            ".",
+            "./ops/x",
+            "ops//x",
+            "/etc/x",
+            "ops/x/",
+            "ops\\..\\x",
+            "C:/x",
+            "c:x",
+            "ops/C:/x",
+            "ops/D:evil",
+            "ops/x\0y",
+        ] {
+            let err = join_rel_checked(base, bad).unwrap_err();
+            assert!(
+                matches!(&err, Error::UnsafePath { rel_path, .. } if rel_path == bad),
+                "{bad:?}: {err}"
+            );
+            assert_eq!(err.code(), "E_INVALID_DATA");
+        }
+    }
+
+    #[test]
+    fn a_missing_path_resolves_like_it_will_once_created() {
+        let dir = tempfile::tempdir().unwrap();
+        let code = dir.path().join("code");
+        fs::create_dir_all(&code).unwrap();
+        // `code/../tracker/x` before and after `tracker/x` exists.
+        let p = code.join("..").join("tracker").join("x");
+        let before = canonical_or_absolute(&p).unwrap();
+        fs::create_dir_all(&p).unwrap();
+        let after = canonical_or_absolute(&p).unwrap();
+        assert_eq!(before, after);
+        assert_eq!(
+            after,
+            canonicalize(dir.path()).unwrap().join("tracker").join("x")
+        );
     }
 
     #[test]
