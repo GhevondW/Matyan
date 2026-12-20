@@ -11,7 +11,9 @@ cd "$(dirname "$0")/.."
 export PATH="$HOME/.cargo/bin:$PATH"
 
 cargo build --quiet -p matyan-cli 2>/dev/null || cargo build -p matyan-cli
-MATYAN="$PWD/target/debug/matyan"
+# The binary cargo just built: CARGO_TARGET_DIR moves it.
+MATYAN="${CARGO_TARGET_DIR:-target}/debug/matyan"
+case "$MATYAN" in /*) ;; *) MATYAN="$PWD/$MATYAN" ;; esac
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/matyan-m1.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
@@ -27,6 +29,14 @@ run() {
   for a in "$@"; do case "$a" in *[[:space:]]*|*'('*|*')'*) printf ' "%s"' "$a" ;; *) printf ' %s' "$a" ;; esac; done
   printf '\n'
   "$MATYAN" "$@"
+}
+# A command that must fail with exit code $1.
+must_fail() {
+  local want="$1"; shift
+  local code=0
+  "$@" || code=$?
+  [ "$code" = "$want" ] || { echo "expected exit $want, got $code" >&2; exit 1; }
+  echo "(exit $code, as expected)"
 }
 # The ID of the newest ticket with this title.
 id_of() { "$MATYAN" list --all --json | python3 -c "import json,sys; t=[x['id'] for x in json.load(sys.stdin)['tickets'] if x['title']==sys.argv[1]]; print(t[-1])" "$1"; }
@@ -118,8 +128,8 @@ run show "$DB" --notes none
 step "An invalid file blocks the project until doctor fixes it"
 MONTH="$(ls "$WORK/plain/.matyan-data/ops" | head -1)"
 echo '{"hand":"made"}' > "$WORK/plain/.matyan-data/ops/$MONTH/20261220T000000000Z-0-00000000000000000000000000000000.json"
-printf '$ matyan list\n'; "$MATYAN" list || echo "(exit $?)"
-printf '$ matyan doctor\n'; "$MATYAN" doctor || echo "(exit $?)"
+printf '$ matyan list\n'; must_fail 6 "$MATYAN" list       # E_INVALID_DATA: nothing is served
+printf '$ matyan doctor\n'; must_fail 6 "$MATYAN" doctor   # its FAIL line names the file
 run doctor --quarantine
 run list
 

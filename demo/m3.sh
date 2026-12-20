@@ -15,7 +15,9 @@ cd "$(dirname "$0")/.."
 export PATH="$HOME/.cargo/bin:$PATH"
 
 cargo build --quiet -p matyan-cli 2>/dev/null || cargo build -p matyan-cli
-MATYAN="$PWD/target/debug/matyan"
+# The binary cargo just built: CARGO_TARGET_DIR moves it.
+MATYAN="${CARGO_TARGET_DIR:-target}/debug/matyan"
+case "$MATYAN" in /*) ;; *) MATYAN="$PWD/$MATYAN" ;; esac
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/matyan-m3.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
@@ -28,7 +30,8 @@ export GIT_AUTHOR_NAME=demo GIT_AUTHOR_EMAIL=demo@example.invalid
 export GIT_COMMITTER_NAME=demo GIT_COMMITTER_EMAIL=demo@example.invalid
 
 step() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
-# on <machine> <args...>: run matyan as that machine's human, in its clone.
+# on <machine> <args...>: run matyan as that machine's human, in its clone. A failure stops
+# the demo, so "M3 demo OK" means every step worked.
 on() {
   local m="$1"; shift
   printf '\033[2m[%s]\033[0m $ matyan' "$m"
@@ -36,7 +39,15 @@ on() {
   printf '\n'
   local human=alice; [ "$m" = desk ] && human=bob
   ( cd "$WORK/$m" && MATYAN_HOME="$WORK/home-$m" MATYAN_MACHINE="$m" MATYAN_HUMAN="$human" \
-      "$MATYAN" "$@" ) || echo "(exit $?)"
+      "$MATYAN" "$@" )
+}
+# on_fail <exit code> <machine> <args...>: the same, for a step that must fail with that code.
+on_fail() {
+  local want="$1"; shift
+  local code=0
+  on "$@" || code=$?
+  [ "$code" = "$want" ] || { echo "expected exit $want, got $code" >&2; exit 1; }
+  echo "(exit $code, as expected)"
 }
 # quiet <machine> <args...>: the same, output only.
 quiet() {
@@ -99,8 +110,8 @@ step "4. Someone edits a change file on the remote by hand"
 git clone -q -b matyan-data "$WORK/remote.git" "$WORK/tamper"
 ( cd "$WORK/tamper" && f="$(ls ops/*/*.json | sort | head -1)" && sed -i.bak 's/"v":1/"v":1 /' "$f" && rm -f "$f.bak" \
   && git commit -qam "edit a change by hand" && git push -q origin matyan-data && echo "tampered with $f" )
-on desk sync
-on desk doctor
+on_fail 8 desk sync     # E_REMOTE_INVALID: nothing is merged
+on_fail 6 desk doctor   # its FAIL line explains why
 on desk status
 echo "local work goes on:"
 on desk create "Still works offline from the remote"

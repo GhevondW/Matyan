@@ -13,7 +13,9 @@ export PATH="$HOME/.cargo/bin:$PATH"
 REPO="$PWD"
 
 cargo build --quiet -p matyan-cli 2>/dev/null || cargo build -p matyan-cli
-MATYAN="$PWD/target/debug/matyan"
+# The binary cargo just built: CARGO_TARGET_DIR moves it.
+MATYAN="${CARGO_TARGET_DIR:-target}/debug/matyan"
+case "$MATYAN" in /*) ;; *) MATYAN="$PWD/$MATYAN" ;; esac
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/matyan-m5.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
@@ -61,16 +63,27 @@ AFTER="$(find .matyan-data/ops -name '*.json' | wc -l | tr -d ' ')"
 [ "$BEFORE" = "$AFTER" ] || { echo "re-import wrote $((AFTER - BEFORE)) changes" >&2; exit 1; }
 echo "no changes: still $AFTER change files"
 F="$(ls tasks/T-0070-*.md)"
-python3 - "$F" <<'EOF'
-import sys
+# The task files are frozen history, so the edit must not depend on what T-0070 says today:
+# move its status to another one and put a new first line in its handoff.
+CHANGE="$(python3 -I - "$F" <<'EOF'
+import re, sys
 p = sys.argv[1]
 t = open(p).read()
-t = t.replace("status: todo", "status: in_progress", 1)
-t = t.replace("## Handoff\nNot started.", "## Handoff\nStarted: waiting for the human's approval of the switch.")
-open(p, "w").write(t)
+old = re.search(r"^status: (\S+)$", t, re.M).group(1)
+new = "in_progress" if old != "in_progress" else "review"
+e = re.sub(r"^status: \S+$", "status: " + new, t, count=1, flags=re.M)
+e = e.replace("## Handoff\n", "## Handoff\nReopened for the M5 demo: check the re-import.\n", 1)
+if e == t or "Reopened for the M5 demo" not in e:
+    sys.exit("could not edit " + p)
+open(p, "w").write(e)
+print(old + " -> " + new)
 EOF
-echo "edited $F: status todo -> in_progress, and a handoff"
-run import
+)"
+echo "edited $F: status $CHANGE, and a handoff"
+OUT="$(run import)"
+echo "$OUT"
+echo "$OUT" | grep -q "imported $N files: 0 created, 1 updated," \
+  || { echo "expected exactly one updated ticket" >&2; exit 1; }
 run show T-0070 --notes last | tail -4
 
 step "5. Commit trailers reach imported tickets through their aliases (dry run)"

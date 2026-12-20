@@ -32,11 +32,11 @@ pub fn sync(ctx: &mut Ctx, a: &SyncArgs) -> Result<Output> {
             {
                 let text = r.human_text();
                 if text.trim() != "nothing to commit; up to date" {
-                    print!("{text}");
+                    crate::output::print_stdout(&text);
                 }
                 if let Some(s) = &r.git_stderr {
                     for line in s.lines() {
-                        eprintln!("git: {line}");
+                        crate::output::eprint_line(&format!("git: {line}"));
                     }
                 }
             }
@@ -68,10 +68,9 @@ pub fn status(ctx: &mut Ctx, _a: &StatusArgs) -> Result<Output> {
                             lines.push(format!("        {detail}"));
                         }
                     }
-                    for l in lines.iter().take(12) {
-                        println!("{l}");
-                    }
-                    println!("Run `matyan doctor` for the full report.");
+                    let mut text: Vec<&str> = lines.iter().take(12).map(String::as_str).collect();
+                    text.push("Run `matyan doctor` for the full report.");
+                    crate::output::print_stdout(&text.join("\n"));
                 }
             }
             Err(err)

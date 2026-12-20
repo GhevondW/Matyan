@@ -46,7 +46,8 @@ fn plural(n: usize, one: &str, many: &str) -> String {
 pub fn run(ctx: &mut Ctx, a: &LinkArgs) -> Result<Output> {
     let LinkAction::Scan(s) = &a.action;
     let req = LinkScanRequest {
-        repo: s.repo.clone(),
+        // Relative to `-C`, as every path argument (cli.md section 2).
+        repo: s.repo.as_deref().map(|p| ctx.path_arg(p)).transpose()?,
         rev: s.rev.clone(),
         all: s.all,
         dry_run: s.dry_run,
