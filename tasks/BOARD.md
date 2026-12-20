@@ -1,5 +1,7 @@
 # Board
 
+> **Frozen since 2026-12-20:** Matyan tracks this project now (`matyan list`). This is the last state of the task files.
+
 Index of every task. Update it whenever a task's title, status or milestone changes. Format: [README.md](README.md). Milestones and parallel waves: [docs/plan.md](../docs/plan.md).
 
 | ID | Title | Status | Milestone |
@@ -73,10 +75,10 @@ Index of every task. Update it whenever a task's title, status or milestone chan
 | [T-0067](T-0067-commit-trailer-links.md) | Commit-trailer links with link scan | done | M4 |
 | [T-0068](T-0068-m4-checkpoint.md) | M4 checkpoint with demo script | done | M4 |
 | [T-0069](T-0069-import-tasks-markdown.md) | Import of tasks Markdown files | done | M5 |
-| [T-0070](T-0070-matyan-tracks-itself.md) | Switch Matyan to track itself | todo | M5 |
-| [T-0071](T-0071-m5-checkpoint.md) | M5 checkpoint with demo script | todo | M5 |
+| [T-0070](T-0070-matyan-tracks-itself.md) | Switch Matyan to track itself | done | M5 |
+| [T-0071](T-0071-m5-checkpoint.md) | M5 checkpoint with demo script | done | M5 |
 | [T-0072](T-0072-tui-shell-status-bar-sync.md) | TUI app shell, status bar and sync key | done | M6 |
 | [T-0073](T-0073-tui-board-and-detail.md) | TUI board and ticket detail | done | M6 |
 | [T-0074](T-0074-tui-inbox-and-conflict-review.md) | TUI inbox and conflict review | done | M6 |
 | [T-0075](T-0075-m6-checkpoint.md) | M6 checkpoint with demo script | done | M6 |
-| [T-0076](T-0076-integration-polish.md) | Integration polish after the M2, M3 and M6 merges | todo | M4 |
+| [T-0076](T-0076-integration-polish.md) | Integration polish after the M2, M3 and M6 merges | done | M4 |

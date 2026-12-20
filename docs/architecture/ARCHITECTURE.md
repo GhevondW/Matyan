@@ -239,15 +239,16 @@ Still open:
 1. **Approvals.** The proposed ADRs (all except 0001, 0013 and 0016, which are accepted) and the fast-track specs, which are drafts, wait for the human, who may veto any of them. Milestones M2 to M6 have their checkpoint tasks done, but accepting a milestone is the human's decision (brief, section 3). Owner: the human.
 2. **Brief edits.** The brief still describes a daemon (section 4, Runtime, and the view hand edits of section 4, Storage), ties broken by actor ID (section 4, Storage; format.md section 6 breaks them by replica ID, then change ID), MCP as the agents' only interface (section 1), a hidden worktree for the data branch (section 4, Connecting repos) and a `daemon.md` spec (Phase 2). Editing it needs the human's approval. Owner: the human, with [ADR-0003](../adr/0003-no-daemon-in-v1.md), [ADR-0005](../adr/0005-hybrid-logical-clock.md), [ADR-0011](../adr/0011-local-state-layout.md) and [ADR-0021](../adr/0021-mcp-tool-surface.md).
 3. **License.** MIT stays unless the human prefers "MIT OR Apache-2.0". Owner: [ADR-0002](../adr/0002-mit-license.md).
-4. **Release builds.** The release profile of [ADR-0001](../adr/0001-rust-and-toolchain.md) (`lto = "thin"`, `codegen-units = 1`, `strip = true`) is not in `Cargo.toml` yet, and there are no release builds or installers: the static musl and aarch64 Linux targets are untested. A default release build of `matyan` is 13.2 MB on macOS arm64. Owner: ADR-0001; [plan.md](../plan.md), "Not planned yet".
+4. **Release builds.** The release profile of [ADR-0001](../adr/0001-rust-and-toolchain.md) is in `Cargo.toml` (9.2 MB on macOS arm64); there are no installers or release binaries yet, and musl and aarch64 Linux builds are untested. Owner: [ADR-0001](../adr/0001-rust-and-toolchain.md).
 5. **Not verified yet.** The cost estimates of [runtime.md](../spec/runtime.md) section 6 (no benchmarks replace them yet), and the items runtime.md section 18 lists as not verified in the lab: ssh `BatchMode`, and GitHub's refusal of fetches by SHA-256 object ID. Owner: runtime.md.
-6. **A spec disagreement.** format.md section 3 says the version 1 gate refuses an incoming merge that adds reserved names such as `snapshots/`, but format.md section 10, runtime.md section 9.4 and the code validate op paths only and keep other paths. Owner: format.md.
-7. **Integration gaps** between the CLI, MCP and the TUI: per-conflict resolutions in one write, the TUI's sync key and status bar on the engine's sync and status, and compact notices that match MCP's. Owner: [T-0076](../../tasks/T-0076-integration-polish.md).
-8. **Dogfooding.** Matyan tracking its own tasks on `matyan-data` in this repository, and the problems the first sessions find. Owner: [T-0070](../../tasks/T-0070-matyan-tracks-itself.md), [T-0071](../../tasks/T-0071-m5-checkpoint.md).
 
 Later work that is not planned yet (auto-sync, a daemon, a web board, snapshots, schema checks of change files in CI) is listed in [plan.md](../plan.md).
 
 Resolved since the first draft:
+
+- **Reserved names** (format.md 3 vs 10): version 1 keeps them in merges without reading them; format.md 3 now says so.
+- **Integration gaps** between the CLI, MCP and the TUI ([T-0076](../../tasks/T-0076-integration-polish.md)): one change per multi-resolve update, sync in the TUI and MCP, CLI/MCP notice parity.
+- **Dogfooding** ([T-0070](../../tasks/T-0070-matyan-tracks-itself.md)): Matyan tracks its own work on `matyan-data` in this repository since commit e220d97.
 
 - **How branch-mode data reaches the disk:** plumbing with a private index, never a checkout ([ADR-0011](../adr/0011-local-state-layout.md); runtime.md section 9.1).
 - **Gate scope outside `ops/`:** on op paths only additions of valid change files; other paths are kept in the merge and never read (format.md section 10; runtime.md section 9.4; [ADR-0009](../adr/0009-validity-gate.md)).

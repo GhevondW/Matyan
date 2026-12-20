@@ -2,6 +2,21 @@
 
 Newest entry first. One entry per session and per checkpoint: date, what was done, decisions made, next step.
 
+## 2026-12-20: M2–M6 checkpoints; Matyan tracks itself
+
+**Done**
+- M2 MCP server (12 tools, byte-identical to the CLI's compact output, token budgets tested), M3 sync (branch and repo mode, validity gate, three-machine tests), M4 agent workflow (link scan, 53 workflow tests as an agent), M5 import, M6 TUI (board, detail, inbox, conflict review), and the integration polish (T-0076). 498 tests; CI green on Linux, macOS and Windows; demos `demo/m0.sh`–`demo/m6.sh` pass.
+- Docs follow the code: runtime.md, cli.md, mcp.md, ui.md, ADRs, ARCHITECTURE.md, README with install and quick start.
+- T-0070: this repository is connected to Matyan (`.matyan.toml`, branch `matyan-data`, prefix `mt`); the 76 task files were imported with T-ID aliases; commit trailers linked; `.mcp.json` registers `matyan mcp`; CLAUDE.md's routine runs through Matyan; `matyan-data` is pushed.
+
+**Decisions**
+- The incoming gate validates op paths only; other paths (a data repo's README) are kept and never read.
+- One change per multi-resolve update; CLI and MCP share the compact renderer and notice rules.
+- `tasks/` is frozen history; new work goes into Matyan. No SessionStart hook was added to `.claude/settings.json` (README shows how).
+
+**Next**
+- The human reviews the proposed ADRs and the specs (ARCHITECTURE.md "Still open"), and new work starts in Matyan (`matyan prime`, `matyan next`).
+
 ## 2026-12-20: M1 checkpoint (fast track)
 
 **Done**
