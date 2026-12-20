@@ -1,7 +1,7 @@
 ---
 id: ADR-0020
 title: Explicit sync through the git CLI, with plumbing merges and short locks
-status: proposed
+status: accepted
 date: 2026-12-20
 tasks: [T-0011]
 supersedes: []
@@ -35,7 +35,7 @@ A, C and B. The procedure is specified step by step in [runtime.md](../spec/runt
 
 The refold moves from the brief's last step into S4, so local readers see remote changes even if the push fails. With no remote, sync only commits; dir mode has no sync. Status (pending, unpushed, incoming, ahead/behind, last fetch) is computed locally, without the network (runtime.md section 11).
 
-Decided by Claude under the human's fast-track delegation (2026-12-20); implementation proceeds on this basis; the human may veto.
+Decided by Claude under the human's fast-track delegation (2026-12-20), and accepted by the human on 2026-12-20 ("approve nex steps continue"; [clarifications.md](../architecture/clarifications.md)).
 
 ## Consequences
 - Easier: Matyan never runs `git merge` and never uses a worktree index, so a crash can't leave a half-done merge; the next sync finishes what a crashed one began (runtime.md section 16). Two syncs can't interleave.

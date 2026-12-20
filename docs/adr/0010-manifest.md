@@ -1,7 +1,7 @@
 ---
 id: ADR-0010
 title: The manifest is .matyan.toml, found by walking up
-status: proposed
+status: accepted
 date: 2026-12-20
 tasks: [T-0009]
 supersedes: []
@@ -33,7 +33,7 @@ A, as specified in format.md section 2:
 - Discovery walks up from the current directory, and the nearest manifest wins. `MATYAN_MANIFEST` overrides the search.
 - `matyan init` writes the manifest.
 
-Decided by Claude under the human's fast-track delegation (2026-12-20); implementation proceeds on this basis; the human may veto.
+Decided by Claude under the human's fast-track delegation (2026-12-20), and accepted by the human on 2026-12-20 ("approve nex steps continue"; [clarifications.md](../architecture/clarifications.md)).
 
 ## Consequences
 - Easier: one small file tells a client everything it needs to find the data; all three locations share one project format.

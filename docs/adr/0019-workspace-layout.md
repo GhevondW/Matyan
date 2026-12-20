@@ -1,7 +1,7 @@
 ---
 id: ADR-0019
-title: A Cargo workspace of seven crates around a pure core
-status: proposed
+title: A Cargo workspace of eight crates around a pure core
+status: accepted
 date: 2026-12-20
 tasks: [T-0004]
 supersedes: []
@@ -31,17 +31,18 @@ B, with these crates under `crates/`:
 | `matyan-git` | The `git` CLI wrapper: plumbing commits and union merges with a private index, the bare data-repo clone, fetch, the gate's diffs, push with retry, status. | none |
 | `matyan-engine` | The API every client uses: open and init, refresh, all writes, queries, sync with the validity gate, views, `human_only` checks, claim-loss notices. | core, store, index, git |
 | `matyan-mcp` | The stdio MCP server, over the engine. | engine |
-| `matyan-cli` | The `matyan` binary: the CLI, `matyan ui` (the TUI) and `matyan mcp`. | engine, mcp |
+| `matyan-tui` | The terminal UI (`matyan ui`): board, ticket detail, inbox, conflict review, sync. | core, store, engine |
+| `matyan-cli` | The `matyan` binary: the CLI, and the entry points of `matyan ui` and `matyan mcp`. | engine, mcp, tui |
 
 Rules:
 - `matyan-core` does no IO. The clock and randomness are passed in.
-- Only `matyan-git` starts processes.
+- Only `matyan-git` runs git. The only other processes are the user's `$EDITOR` (CLI and TUI), `hostname` (store, for the machine name) and `date +%z` (CLI and TUI, for the local UTC offset, since the workspace forbids `unsafe` and has no time-zone dependency).
 - The engine API is synchronous. Only `matyan-mcp` uses an async runtime (`tokio`, required by `rmcp`).
 - `matyan-index` receives parsed changes from its caller, so it does not need `matyan-store`.
 
-Decided by Claude under the human's fast-track delegation (2026-12-20); implementation proceeds on this basis; the human may veto.
+Decided by Claude under the human's fast-track delegation (2026-12-20), and accepted by the human on 2026-12-20 ("approve nex steps continue"; [clarifications.md](../architecture/clarifications.md)).
 
 ## Consequences
 - Easier: `matyan-core` can be reused by a second binary or a WebAssembly build; agents can work on separate crates at once.
 - Harder: the engine API is the main contract between crates and needs care; changing it touches every client.
-- Follow-up: CI runs each crate's tests; the TUI moves into its own crate if `matyan-cli` grows too large.
+- Follow-up: CI runs each crate's tests. The TUI was planned inside `matyan-cli` and moved into its own crate, `matyan-tui`, during M6, which makes eight crates.

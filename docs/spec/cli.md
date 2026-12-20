@@ -1,6 +1,6 @@
 # Matyan CLI
 
-> **Status: draft (fast track, 2026-12-20).** The `matyan` command, for the human and for agents that have a shell. "MUST", "SHOULD" and "MAY" are used as in RFC 2119. The data model is in [format.md](format.md); the process model, local state and sync steps in [runtime.md](runtime.md); the agent tools in [mcp.md](mcp.md); the TUI in [ui.md](ui.md). Where a command does what an MCP tool does, the rules are the tool's (mcp.md section 3) and are not repeated here.
+> **Status: accepted (2026-12-20; written in the fast track).** The `matyan` command, for the human and for agents that have a shell. "MUST", "SHOULD" and "MAY" are used as in RFC 2119. The data model is in [format.md](format.md); the process model, local state and sync steps in [runtime.md](runtime.md); the agent tools in [mcp.md](mcp.md); the TUI in [ui.md](ui.md). Where a command does what an MCP tool does, the rules are the tool's (mcp.md section 3) and are not repeated here.
 
 ## 1. Conventions
 

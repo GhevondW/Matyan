@@ -1,7 +1,7 @@
 ---
 id: ADR-0018
 title: No compaction or snapshots in v1
-status: proposed
+status: accepted
 date: 2026-12-20
 tasks: [T-0006]
 supersedes: []
@@ -26,7 +26,7 @@ Cons: the fold needs every change.
 ## Decision
 A. The day-to-day cost is carried by the index, which is updated one change at a time; only a rebuild or a cold start reads everything. `snapshots/` stays reserved (format.md section 3) for a later version that adopts B.
 
-Decided by Claude under the human's fast-track delegation (2026-12-20); implementation proceeds on this basis; the human may veto.
+Decided by Claude under the human's fast-track delegation (2026-12-20), and accepted by the human on 2026-12-20 ("approve nex steps continue"; [clarifications.md](../architecture/clarifications.md)).
 
 ## Consequences
 - Easier: v1 has one source of truth and nothing to keep in step with it.

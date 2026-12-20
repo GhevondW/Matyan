@@ -1,7 +1,7 @@
 ---
 id: ADR-0009
 title: A validity gate that fails closed on any invalid change file
-status: proposed
+status: accepted
 date: 2026-12-20
 tasks: [T-0011]
 supersedes: []
@@ -29,7 +29,7 @@ A, at four checkpoints (format.md section 10; procedures in [runtime.md](../spec
 
 `matyan doctor` lists each bad file and why. `doctor --fix` restores committed files from git and pending files from the bytes kept in the index. A bad remote must be fixed on the remote with a normal commit; the gate judges the net diff, so a bad file that is later deleted there never arrives.
 
-Decided by Claude under the human's fast-track delegation (2026-12-20); implementation proceeds on this basis; the human may veto.
+Decided by Claude under the human's fast-track delegation (2026-12-20), and accepted by the human on 2026-12-20 ("approve nex steps continue"; [clarifications.md](../architecture/clarifications.md)).
 
 ## Consequences
 - Easier: one rule and no partial states. A bad remote never touches local data. Local work continues, and sync reports the gate failure until the remote is fixed.

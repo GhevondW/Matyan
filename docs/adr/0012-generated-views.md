@@ -1,7 +1,7 @@
 ---
 id: ADR-0012
 title: Generated Markdown views with hash-based detection of hand edits
-status: proposed
+status: accepted
 date: 2026-12-20
 tasks: [T-0010]
 supersedes: []
@@ -33,7 +33,7 @@ Refinements, now also in format.md section 12:
 - If a scalar field the human changed has also changed in the state since the view was generated, the client writes nothing for that field and reports it. The description is safe because `desc` carries a `base`, and set differences add or remove single elements. A scalar has no base, and a write on the same replica always counts as informed, so it would silently undo the newer value.
 - A deleted view is regenerated; deleting a view never deletes a ticket. A view that does not parse is reported and left alone until it is fixed.
 
-Decided by Claude under the human's fast-track delegation (2026-12-20); implementation proceeds on this basis; the human may veto.
+Decided by Claude under the human's fast-track delegation (2026-12-20), and accepted by the human on 2026-12-20 ("approve nex steps continue"; [clarifications.md](../architecture/clarifications.md)).
 
 ## Consequences
 - Easier: agents and editors get plain files; hand edits need no special tool.

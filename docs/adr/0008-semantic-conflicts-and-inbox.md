@@ -1,7 +1,7 @@
 ---
 id: ADR-0008
 title: Semantic conflicts are recorded by the fold and reviewed in the inbox
-status: proposed
+status: accepted
 date: 2026-12-20
 tasks: [T-0013]
 supersedes: []
@@ -40,7 +40,7 @@ B in all three, as specified in format.md section 8.7:
 - A later informed write also resolves a conflict, so an agent that simply fixes the field clears it.
 - Agents may resolve conflicts through MCP `update`. A project setting can restrict that later.
 
-Decided by Claude under the human's fast-track delegation (2026-12-20); implementation proceeds on this basis; the human may veto.
+Decided by Claude under the human's fast-track delegation (2026-12-20), and accepted by the human on 2026-12-20 ("approve nex steps continue"; [clarifications.md](../architecture/clarifications.md)).
 
 ## Consequences
 - Easier: sync never blocks; every resolution converges like any other write.

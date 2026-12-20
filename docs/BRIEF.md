@@ -2,12 +2,14 @@
 
 > Matyan (Armenian for "record book", as in Matenadaran) is an open-source, agent-first ticket tracker that stores its data in git.
 > This brief is the source of truth for what we are building and how we work. Read it fully before doing anything.
+>
+> **Edited on 2026-12-20, with the human's approval,** to match the accepted ADRs: no daemon ([ADR-0003](adr/0003-no-daemon-in-v1.md)), the order's tie-break ([ADR-0005](adr/0005-hybrid-logical-clock.md)), the manifest name ([ADR-0010](adr/0010-manifest.md)), branch data written through git plumbing ([ADR-0011](adr/0011-local-state-layout.md)), view checks ([ADR-0012](adr/0012-generated-views.md)), the TUI ([ADR-0013](adr/0013-human-ui-tui.md)) and agents on MCP and the CLI ([ADR-0021](adr/0021-mcp-tool-surface.md)). The original text is in git history (commit 94aa4a6). The open questions of section 5 are answered in [docs/adr/](adr/README.md).
 
 ## 1. What we're building
 
 A ticket tracker for **one person running many AI agents** across several projects and machines.
 
-- **Agents** use it through **MCP**. **The human** uses a **CLI**, and later a TUI or a small local web board.
+- **Agents** use it through **MCP**, or through the **CLI** when they have a shell (both give the same compact output). **The human** uses the **CLI** and a **TUI** (`matyan ui`).
 - **Git** is the only storage and transport. There is no database server and no hosted backend.
 - **The thesis:** in the future, one person with agents runs a whole project. Agents are cheap and parallel, so human attention is the scarce resource. Matyan should let agents work through the queue on their own, keep their work across sessions and context compactions, and bring the human only the decisions that need a human.
 
@@ -36,7 +38,7 @@ Write it in `docs/spec/`, precise enough that someone else could write a second,
 - `format.md`: the manifest file, data layout, op schema, IDs, HLC, per-field merge rules, the fold algorithm, generated views, and format versioning and migrations.
 - `schemas/*.json`: JSON Schema for the manifest and for every op type.
 - `testvectors/`: golden cases, each a set of ops (applied in several shuffled orders) plus the expected final state. Include every conflict case.
-- `daemon.md`: process model, IPC, the index, the sync procedure step by step, crash safety, and locking between processes.
+- `runtime.md` (planned as `daemon.md`; there is no daemon): process model, the index, the sync procedure step by step, crash safety, and locking between processes.
 - `mcp.md`: every tool's name, purpose, parameters, output shape (compact by default), errors and examples.
 - `cli.md`: commands, flags and output.
 - **Gate 2.**
@@ -45,7 +47,7 @@ Write it in `docs/spec/`, precise enough that someone else could write a second,
 - Break the work into milestones, each demoable end to end, and into tasks in `tasks/`. Every task gets acceptance criteria and dependencies.
 - Suggested milestones (adjust if needed):
   - **M1 Core:** op format, fold engine, property tests, SQLite index, CLI, on a single machine
-  - **M2 MCP:** stdio MCP server with the agent tools; many agents on one machine through the daemon
+  - **M2 MCP:** stdio MCP server with the agent tools; many agents on one machine through file locks
   - **M3 Sync:** both connection modes (section 4), explicit sync, multiple machines
   - **M4 Agent workflow:** `next` and dependencies, claims with leases, handoff and resume, the `ask_human` inbox, commit-trailer links
   - **M5 Dogfood:** import `tasks/*.md` into Matyan, so Matyan tracks itself
@@ -100,7 +102,7 @@ Treat these as requirements. If you see a real problem with one, challenge it in
 
 ### Storage: zero merge conflicts by construction
 - **The data directory only ever gains new, immutable files.** Every change is one op file with a unique name. Op files are never edited or deleted; a delete is a tombstone op. When both sides of a merge only add different files, git always merges cleanly.
-- **State is a deterministic fold over all ops.** Ops are ordered by a Hybrid Logical Clock (HLC), with ties broken by actor ID. Any two machines with the same set of ops must reach identical state, whatever order the ops arrived in. These are CRDT properties, and property-based tests must prove them.
+- **State is a deterministic fold over all ops.** Ops are ordered by a Hybrid Logical Clock (HLC), with ties broken by replica ID and then by change ID. Any two machines with the same set of ops must reach identical state, whatever order the ops arrived in. These are CRDT properties, and property-based tests must prove them.
 - Per-field merge rules:
 
 | Data | Rule |
@@ -120,20 +122,20 @@ Treat these as requirements. If you see a real problem with one, challenge it in
 ```
 
 - **IDs** are random short strings with a project prefix (for example `lu-7f3k`), never sequential counters.
-- **Markdown views** are generated locally and gitignored, so agents and editors can read and grep plain files. If a view is edited by hand, the daemon compares it with what it generated and turns the difference into ops.
+- **Markdown views** are generated locally and gitignored, so agents and editors can read and grep plain files. If a view is edited by hand, the next Matyan command compares it with what it generated and turns the difference into ops.
 - **The SQLite index** is a disposable cache that can always be rebuilt from the ops. It is never committed.
 - **Project settings** (statuses, workflow rules, agent context and conventions) are stored as ops too, so they stay conflict-free.
 
 ### Connecting repos
 - **Two data locations use the same format:**
   - a. A **separate data repo** that holds many projects.
-  - b. **Inside a project's code repo**, on a dedicated orphan branch (for example `matyan-data`) managed through a hidden worktree. Code branches then never fork ticket state, and ticket commits never show up in code history or PRs.
-- **The manifest file** sits at the repo root, named `.matyan.toml` (the name is still open). If it exists, the repo is connected to Matyan.
+  - b. **Inside a project's code repo**, on a dedicated orphan branch (for example `matyan-data`) written through git plumbing and never checked out, so the user's worktrees, index and hooks are never touched. Code branches then never fork ticket state, and ticket commits never show up in code history or PRs.
+- **The manifest file** sits at the repo root, named `.matyan.toml`. If it exists, the repo is connected to Matyan.
   - **Contents:** keep it tiny: format version, project ID, ID prefix, and data location (`branch:matyan-data` or `repo:<url>#<path>`).
   - **Discovery:** the CLI and the MCP server find it by walking up from the current directory, the way git finds `.git`.
   - **Pointer mode:** in a code repo, the manifest can just point to an external data repo.
 - **Trust:** the first time a repo not created on this machine is connected, ask the user to confirm. A manifest or project context could carry instructions to agents.
-- **Many projects:** one daemon serves many connected repos and projects at once.
+- **Many projects:** one machine works with many connected repos and projects at once; each command and server finds its project by discovery.
 
 ### Sync
 - **Explicit sync is the default.** It's available as `matyan sync`, as an MCP tool, and later as a UI button. Auto mode can come later.
@@ -150,7 +152,7 @@ Treat these as requirements. If you see a real problem with one, challenge it in
 - **Network git operations** shell out to the `git` CLI, so the user's SSH keys and credential helpers just work.
 
 ### Runtime
-- **One daemon per machine** serves all projects. The CLI and MCP (stdio) are thin clients, and agents on the same machine coordinate instantly through the daemon. Phase 1 should still check whether a daemon is actually needed or whether file locks would be enough.
+- **No daemon in v1.** Phase 1 found file locks enough: the CLI, the MCP server (stdio) and the TUI each link the same engine, and agents on the same machine coordinate instantly through lock files in the shared data directory. A daemon remains possible later work.
 - **Every op records provenance:** actor kind (human or agent), agent name, model, session and machine.
 
 ### Agent-facing MCP tools
@@ -177,7 +179,7 @@ Keep it to about 10 tools. Outputs are compact by default, with full detail on r
 6. **Claims:** lease semantics across machines when sync is manual.
 7. **Views:** the generated view format and how hand edits are detected.
 8. **Manifest:** file name and format.
-9. **Parallel worktrees:** how agents in separate git worktrees of the same code repo find the same daemon and project.
+9. **Parallel worktrees:** how agents in separate git worktrees of the same code repo find the same project (originally: the same daemon).
 10. **Format evolution:** versioning and migrations, keeping fields a version doesn't recognize.
 11. **Human UI scope:** TUI or local web board.
 12. **License:** MIT or Apache-2.0.

@@ -1,7 +1,7 @@
 ---
 id: ADR-0005
 title: Hybrid logical clock, total order and clock skew
-status: proposed
+status: accepted
 date: 2026-12-20
 tasks: [T-0007]
 supersedes: []
@@ -33,7 +33,7 @@ C, as specified in format.md sections 5 and 6:
 
 The text form is not meant to sort as a string, because the counter is not padded. Nothing depends on string order: the fold compares parsed values, and file-name order is only a convenience for humans.
 
-Decided by Claude under the human's fast-track delegation (2026-12-20); implementation proceeds on this basis; the human may veto.
+Decided by Claude under the human's fast-track delegation (2026-12-20), and accepted by the human on 2026-12-20 ("approve nex steps continue"; [clarifications.md](../architecture/clarifications.md)).
 
 ## Consequences
 - Easier: one clock per replica, shared through the lock; no clock state to repair after a crash.

@@ -1,7 +1,7 @@
 ---
 id: ADR-0014
 title: Format versioning with a per-change version and an upgrade-to-sync gate
-status: proposed
+status: accepted
 date: 2026-12-20
 tasks: [T-0006]
 supersedes: []
@@ -34,7 +34,7 @@ A, with the gate placed at the merge, as specified in format.md section 11:
 - A reader that supports several versions folds each change by the rules of that change's own `v`.
 - The manifest has its own version (`matyan = 1`, format.md section 2).
 
-Decided by Claude under the human's fast-track delegation (2026-12-20); implementation proceeds on this basis; the human may veto.
+Decided by Claude under the human's fast-track delegation (2026-12-20), and accepted by the human on 2026-12-20 ("approve nex steps continue"; [clarifications.md](../architecture/clarifications.md)).
 
 ## Consequences
 - Easier: nothing is ever misread. Unknown keys survive automatically, because change files are never rewritten. An older machine keeps working locally after another machine upgrades.

@@ -1,7 +1,7 @@
 ---
 id: ADR-0021
 title: Twelve agent tools over MCP and the CLI, with compare-and-set guards
-status: proposed
+status: accepted
 date: 2026-12-20
 tasks: [T-0012]
 supersedes: []
@@ -39,7 +39,7 @@ C. The exact schemas, outputs and errors are in [mcp.md](../spec/mcp.md):
 
 Actor, notices and `human_only` checks follow mcp.md sections 2–4: the name comes from `MATYAN_AGENT`, else from `clientInfo.name`, and is cleaned to fit format.md section 4.2; every response starts with pending notices, such as a lost claim or an untrusted project ([ADR-0017](0017-trust.md)).
 
-Decided by Claude under the human's fast-track delegation (2026-12-20); implementation proceeds on this basis; the human may veto.
+Decided by Claude under the human's fast-track delegation (2026-12-20), and accepted by the human on 2026-12-20 ("approve nex steps continue"; [clarifications.md](../architecture/clarifications.md)).
 
 ## Consequences
 - Easier: agents pick the cheaper surface; a stale overwrite on one machine is refused instead of silently winning.

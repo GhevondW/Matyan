@@ -1,6 +1,6 @@
 # Matyan data format, version 1
 
-> **Status: draft (fast track, 2026-12-20).** This is the contract that every implementation must follow. "MUST", "SHOULD" and "MAY" are used as in RFC 2119. The golden test vectors in `testvectors/` are normative too: where this text and a vector disagree, that is a bug in one of them, to be fixed in both.
+> **Status: accepted (2026-12-20; written in the fast track).** This is the contract that every implementation must follow. "MUST", "SHOULD" and "MAY" are used as in RFC 2119. The golden test vectors in `testvectors/` are normative too: where this text and a vector disagree, that is a bug in one of them, to be fixed in both.
 
 ## 1. Terms
 

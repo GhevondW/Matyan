@@ -6,7 +6,7 @@ Git is the only storage and transport. There is no database server, no daemon an
 
 ## Status
 
-Version 0.1.0. Every milestone of [docs/plan.md](docs/plan.md) is implemented, M0 to M6: the data format and fold, the CLI, the MCP server, sync between machines, the agent workflow, the import of task files, and the TUI. CI runs every test on Linux, macOS and Windows. Next: Matyan tracks its own development ([T-0070](tasks/T-0070-matyan-tracks-itself.md)). The specs and most ADRs are still drafts (`proposed`), and there are no release binaries yet.
+Version 0.1.0. Every milestone of [docs/plan.md](docs/plan.md) is implemented, M0 to M6: the data format and fold, the CLI, the MCP server, sync between machines, the agent workflow, the import of task files, and the TUI. CI runs every test on Linux, macOS and Windows. Matyan tracks its own development on its `matyan-data` branch ([T-0070](tasks/T-0070-matyan-tracks-itself.md)). The specs, the plan and every ADR are accepted.
 
 ## Install
 

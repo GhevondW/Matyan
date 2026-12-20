@@ -1,7 +1,7 @@
 ---
 id: ADR-0015
 title: Random short ticket IDs with a project prefix
-status: proposed
+status: accepted
 date: 2026-12-20
 tasks: [T-0006]
 supersedes: []
@@ -31,7 +31,7 @@ B:
 
 Collisions can only happen between tickets created on different replicas between two syncs. If one replica creates a tickets and another creates b in that window, the chance of any collision is about a·b / 33.5 million: about 0.03% for 100 each, and about 3% for 1,000 each (for example, two bulk imports at once). A collision is a `create` conflict (format.md section 8.7). Both tickets fold into one, and the conflict has no implicit resolution, so it stays in the inbox.
 
-Decided by Claude under the human's fast-track delegation (2026-12-20); implementation proceeds on this basis; the human may veto.
+Decided by Claude under the human's fast-track delegation (2026-12-20), and accepted by the human on 2026-12-20 ("approve nex steps continue"; [clarifications.md](../architecture/clarifications.md)).
 
 ## Consequences
 - Easier: IDs are short, cheap and safe to generate offline.

@@ -4,7 +4,7 @@ Agent-first ticket tracker that stores its data in git. **Source of truth: [docs
 
 ## Current phase
 
-**Fast track, Phase 4: implementation done** (the human's instruction, 2026-12-20). M0–M6 are implemented, each with a checkpoint demo in `demo/`; Matyan now tracks itself (T-0070). Open items are in `docs/architecture/ARCHITECTURE.md` ("Still open") and in Matyan (`matyan list`).
+**Phase 4, after M6** (2026-12-20). M0–M6 are implemented, each with a checkpoint demo in `demo/`, and Matyan tracks itself (T-0070). The human accepted every ADR, the specs, the plan and the milestones on 2026-12-20 ([clarifications.md](docs/architecture/clarifications.md)). Current work and open items are in Matyan (`matyan list`) and in `docs/architecture/ARCHITECTURE.md` ("Still open").
 
 Phases: 0 Bootstrap → 1 Architecture → 2 Spec → 3 Plan → 4 Implement (milestones M1–M6).
 

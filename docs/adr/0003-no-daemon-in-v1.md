@@ -1,7 +1,7 @@
 ---
 id: ADR-0003
 title: No daemon in v1; every process links the engine and coordinates through a file lock
-status: proposed
+status: accepted
 date: 2026-12-20
 tasks: [T-0005]
 supersedes: []
@@ -32,7 +32,7 @@ B. **This changes the brief's runtime decision** ("one daemon per machine"), whi
 
 Worktrees (open question 9): every worktree of a repo resolves the same `git rev-parse --git-common-dir`, so all of them share one data dir, lock dir and index ([ADR-0011](0011-local-state-layout.md)). No discovery protocol is needed.
 
-Decided by Claude under the human's fast-track delegation (2026-12-20); implementation proceeds on this basis; the human may veto.
+Decided by Claude under the human's fast-track delegation (2026-12-20), and accepted by the human on 2026-12-20 ("approve nex steps continue"; [clarifications.md](../architecture/clarifications.md)).
 
 ## Consequences
 - Easier: no IPC spec. The brief's Phase 2 document `daemon.md` becomes `docs/spec/runtime.md`: process model, locking, the index, sync, crash safety.

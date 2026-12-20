@@ -41,3 +41,15 @@ Requirements and answers from the human that refine the brief. Each entry gives 
 - SQLite stays as the local, disposable index ("no, SQLite is OK"), and T-0005 does not reopen whether it is needed. **If the human meant "no SQLite", this reading is wrong and the index design changes.**
 - The human UI is Claude's call (decided in ADR: TUI).
 - Phases 1–3 are compressed into a fast track: Claude makes the design calls, records them as ADRs, writes a short spec, and implementation starts with parallel agents.
+
+## 2026-12-20: approvals after the build
+
+**What the human said:** "Yes cleanup what is not needed approve nex steps continue". This answered a status report that listed, as the human's decisions: the 18 proposed ADRs; editing the brief to match what was built; SQLite as a rebuildable cache; the next work (release binaries, musl and aarch64 Linux builds, benchmarks). The report also asked whether to remove the 11 merged agent worktrees.
+
+**How we read it:**
+- The cleanup is approved: the merged agent worktrees and their branches are removed.
+- ADR-0002 to ADR-0021 are accepted, and so are the specs (format, runtime, MCP, CLI, UI), the plan (Gate 3) and milestones M2 to M6 (brief, section 3). The license stays MIT (ADR-0002).
+- The brief edits are approved and made (ARCHITECTURE.md, former open item 2).
+- SQLite stays (already confirmed; ADR-0016).
+- The next work goes ahead, including the first release: mt-k4b7m (release binaries and installers), mt-bkqtp (musl and aarch64 Linux in CI), mt-tcc7y (benchmarks), mt-evrxe and mt-ryeer (the lab checks runtime.md section 18 lists).
+- **If the human meant less (for example the cleanup and the next work, but not the ADRs), this reading is wrong, and the ADRs go back to `proposed`.**

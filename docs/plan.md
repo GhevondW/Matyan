@@ -1,6 +1,6 @@
 # Implementation plan
 
-> **Status: draft (fast track, 2026-12-20), for the human's approval (Gate 3).** The tasks are `tasks/T-0014` to `tasks/T-0076`. The design is in `docs/spec/` and `docs/adr/`; the coordinator's decisions are cited as D1 to D21.
+> **Status: accepted (Gate 3 passed on 2026-12-20; written in the fast track).** The tasks are `tasks/T-0014` to `tasks/T-0076`. The design is in `docs/spec/` and `docs/adr/`; the coordinator's decisions are cited as D1 to D21.
 
 ## Status (2026-12-20)
 

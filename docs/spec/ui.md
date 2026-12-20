@@ -1,6 +1,6 @@
 # Matyan TUI
 
-> **Status: draft (fast track, 2026-12-20).** The human's terminal UI, `matyan ui` (D13: ratatui and crossterm). "MUST", "SHOULD" and "MAY" are used as in RFC 2119. The TUI is one more client of the engine: it writes through the same rules as the CLI ([cli.md](cli.md)), on the data model of [format.md](format.md), with the process model of [runtime.md](runtime.md). Conflict resolution follows [mcp.md](mcp.md) section 3.7.
+> **Status: accepted (2026-12-20; written in the fast track).** The human's terminal UI, `matyan ui` (D13: ratatui and crossterm). "MUST", "SHOULD" and "MAY" are used as in RFC 2119. The TUI is one more client of the engine: it writes through the same rules as the CLI ([cli.md](cli.md)), on the data model of [format.md](format.md), with the process model of [runtime.md](runtime.md). Conflict resolution follows [mcp.md](mcp.md) section 3.7.
 
 ## 1. Principles
 

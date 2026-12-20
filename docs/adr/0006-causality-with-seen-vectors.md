@@ -1,7 +1,7 @@
 ---
 id: ADR-0006
 title: Causality through per-change seen vectors and per-replica IDs
-status: proposed
+status: accepted
 date: 2026-12-20
 tasks: [T-0007]
 supersedes: []
@@ -38,7 +38,7 @@ It is exact because each replica writes one change at a time in HLC order, and s
 
 A replica is one local state directory. `replica.json` stores the replica ID and the absolute path of the state directory. If the stored path differs from the actual one, the repo was copied or moved, and a new ID is generated. That keeps a copy from writing as a second replica with the same ID.
 
-Decided by Claude under the human's fast-track delegation (2026-12-20); implementation proceeds on this basis; the human may veto.
+Decided by Claude under the human's fast-track delegation (2026-12-20), and accepted by the human on 2026-12-20 ("approve nex steps continue"; [clarifications.md](../architecture/clarifications.md)).
 
 ## Consequences
 - Easier: one causality test (format.md section 6) serves every rule in section 8. The map's size depends on how many replicas touched the same tickets, not on how many exist.

@@ -1,7 +1,7 @@
 ---
 id: ADR-0011
 title: Local state layout; branch-mode data is written through git plumbing, never checked out
-status: proposed
+status: accepted
 date: 2026-12-20
 tasks: [T-0009]
 supersedes: []
@@ -35,7 +35,7 @@ Layout (runtime.md section 2). The *lock dir* holds the locks of one data dir; t
 - The lock dir holds `write.lock`, `sync.lock`, their `.owner` records, `data.index`, `materialized` and `last_fetch`. The state dir holds `index.sqlite` and `replica.json`.
 - Global: `$MATYAN_HOME` (default `~/.matyan`) holds `config.toml`, `trusted.toml`, `repos/` and `logs/`. Views: `<manifest dir>/.matyan/views/`, one set per worktree ([ADR-0012](0012-generated-views.md)).
 
-Decided by Claude under the human's fast-track delegation (2026-12-20); implementation proceeds on this basis; the human may veto.
+Decided by Claude under the human's fast-track delegation (2026-12-20), and accepted by the human on 2026-12-20 ("approve nex steps continue"; [clarifications.md](../architecture/clarifications.md)).
 
 ## Consequences
 - Easier: open question 9 needs no discovery protocol. Copies, bare repos, hooks and `core.autocrlf` can't break the data. The data branch stays free to be checked out, though sync refuses to run while it is.

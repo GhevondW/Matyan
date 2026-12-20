@@ -2,6 +2,18 @@
 
 Newest entry first. One entry per session and per checkpoint: date, what was done, decisions made, next step.
 
+## 2026-12-20: approvals, cleanup, lab checks
+
+**Done**
+- The human approved the next steps ("approve nex steps continue"; clarifications.md): ADR-0002 to ADR-0021 accepted, specs and plan out of draft, milestones M2–M6 accepted. ADR-0019 corrected first (eight crates, `matyan-tui`, which processes each crate starts).
+- The brief edited to match the accepted ADRs (no daemon, tie-break, plumbing, MCP and CLI, `runtime.md`), with a note pointing to the original (94aa4a6).
+- Cleanup: the 11 merged agent worktrees and their branches removed (28 GB).
+- mt-evrxe: ssh `BatchMode` and GitHub fetches by SHA-256 object ID checked in the lab (runtime.md section 18). GitHub serves fetches by object ID; the fetch-by-ref rule keeps its own reasons.
+- New tickets: mt-k4b7m (release), mt-bkqtp (musl and aarch64 CI), mt-tcc7y (benchmarks), mt-ryeer (platform tests), worked by parallel agents.
+
+**Next**
+- Merge the agents' work, run CI, cut v0.1.0.
+
 ## 2026-12-20: M2–M6 checkpoints; Matyan tracks itself
 
 **Done**

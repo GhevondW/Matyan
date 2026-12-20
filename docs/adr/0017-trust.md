@@ -1,7 +1,7 @@
 ---
 id: ADR-0017
 title: Trust on first use for projects this machine did not create
-status: proposed
+status: accepted
 date: 2026-12-20
 tasks: [T-0009]
 supersedes: []
@@ -29,7 +29,7 @@ B:
 - No client syncs an untrusted project, so nothing contacts a URL taken from an untrusted manifest.
 - Even in a trusted project, nothing read from the repo (the manifest, `config` ops, views) may set commands, hooks or credentials. Those come only from the user's environment and `~/.matyan/`. Beads states the same rule for its repo-supplied settings ([prior-art.md](../architecture/prior-art.md), "Copy" item 13).
 
-Decided by Claude under the human's fast-track delegation (2026-12-20); implementation proceeds on this basis; the human may veto.
+Decided by Claude under the human's fast-track delegation (2026-12-20), and accepted by the human on 2026-12-20 ("approve nex steps continue"; [clarifications.md](../architecture/clarifications.md)).
 
 ## Consequences
 - Easier: one explicit step before agents act on someone else's project.

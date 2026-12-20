@@ -1,6 +1,6 @@
 # Matyan architecture
 
-> **Status: implementation done through M6 (2026-12-20); dogfooding is next ([T-0070](../../tasks/T-0070-matyan-tracks-itself.md)).** This document is a draft of the fast track: Claude made these design calls under the human's fast-track delegation ([clarifications.md](clarifications.md)). Each one is an ADR in [docs/adr/](../adr/README.md). All are `proposed` except Rust, the TUI and SQLite, which are `accepted`. The specs: the data format is [format.md](../spec/format.md), the runtime is [runtime.md](../spec/runtime.md), the agent tools are [mcp.md](../spec/mcp.md), and the commands are [cli.md](../spec/cli.md). The lessons from other trackers are in [prior-art.md](prior-art.md). Where this document and a spec disagree, the spec wins and this document has a bug.
+> **Status: accepted (2026-12-20).** Implementation is done through M6, and Matyan tracks its own work. Claude made these design calls under the human's fast-track delegation, and the human accepted them on 2026-12-20 ([clarifications.md](clarifications.md)). Each one is an ADR in [docs/adr/](../adr/README.md), all `accepted`. The specs: the data format is [format.md](../spec/format.md), the runtime is [runtime.md](../spec/runtime.md), the agent tools are [mcp.md](../spec/mcp.md), and the commands are [cli.md](../spec/cli.md). The lessons from other trackers are in [prior-art.md](prior-art.md). Where this document and a spec disagree, the spec wins and this document has a bug.
 
 ## Overview
 
@@ -236,15 +236,16 @@ The evidence from Beads, Backlog.md, git-bug and others behind several of these 
 
 Still open:
 
-1. **Approvals.** The proposed ADRs (all except 0001, 0013 and 0016, which are accepted) and the fast-track specs, which are drafts, wait for the human, who may veto any of them. Milestones M2 to M6 have their checkpoint tasks done, but accepting a milestone is the human's decision (brief, section 3). Owner: the human.
-2. **Brief edits.** The brief still describes a daemon (section 4, Runtime, and the view hand edits of section 4, Storage), ties broken by actor ID (section 4, Storage; format.md section 6 breaks them by replica ID, then change ID), MCP as the agents' only interface (section 1), a hidden worktree for the data branch (section 4, Connecting repos) and a `daemon.md` spec (Phase 2). Editing it needs the human's approval. Owner: the human, with [ADR-0003](../adr/0003-no-daemon-in-v1.md), [ADR-0005](../adr/0005-hybrid-logical-clock.md), [ADR-0011](../adr/0011-local-state-layout.md) and [ADR-0021](../adr/0021-mcp-tool-surface.md).
-3. **License.** MIT stays unless the human prefers "MIT OR Apache-2.0". Owner: [ADR-0002](../adr/0002-mit-license.md).
-4. **Release builds.** The release profile of [ADR-0001](../adr/0001-rust-and-toolchain.md) is in `Cargo.toml` (9.2 MB on macOS arm64); there are no installers or release binaries yet, and musl and aarch64 Linux builds are untested. Owner: [ADR-0001](../adr/0001-rust-and-toolchain.md).
-5. **Not verified yet.** The cost estimates of [runtime.md](../spec/runtime.md) section 6 (no benchmarks replace them yet), and the items runtime.md section 18 lists as not verified in the lab: ssh `BatchMode`, and GitHub's refusal of fetches by SHA-256 object ID. Owner: runtime.md.
+1. **Release builds.** The release profile of [ADR-0001](../adr/0001-rust-and-toolchain.md) is in `Cargo.toml` (9.2 MB on macOS arm64); there are no installers or release binaries yet, and musl and aarch64 Linux builds are untested. In progress: mt-k4b7m and mt-bkqtp. Owner: [ADR-0001](../adr/0001-rust-and-toolchain.md).
+2. **Not verified yet.** The cost estimates of [runtime.md](../spec/runtime.md) section 6 (mt-tcc7y), and Windows and Linux behavior beyond what CI runs: locks, `MoveFileExW`, long paths (mt-ryeer; runtime.md section 18). Owner: runtime.md.
 
 Later work that is not planned yet (auto-sync, a daemon, a web board, snapshots, schema checks of change files in CI) is listed in [plan.md](../plan.md).
 
 Resolved since the first draft:
+
+- **Approvals** (2026-12-20): the human accepted every ADR, the specs, the plan and milestones M2 to M6; the license stays MIT ([clarifications.md](clarifications.md)).
+- **Brief edits** (2026-12-20, approved by the human): the brief now describes no daemon, ties broken by replica ID then change ID, MCP and the CLI for agents, branch data written through plumbing, and `runtime.md` in place of `daemon.md`.
+- **ssh `BatchMode` and GitHub fetches by SHA-256 object ID:** checked in the lab (runtime.md section 18). BatchMode fails fast and keeps ssh-agent working; GitHub serves fetches by SHA-256 object ID, so the early report was wrong, and the fetch-by-ref rule stands on its own reasons.
 
 - **Reserved names** (format.md 3 vs 10): version 1 keeps them in merges without reading them; format.md 3 now says so.
 - **Integration gaps** between the CLI, MCP and the TUI ([T-0076](../../tasks/T-0076-integration-polish.md)): one change per multi-resolve update, sync in the TUI and MCP, CLI/MCP notice parity.

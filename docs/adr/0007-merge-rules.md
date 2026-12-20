@@ -1,7 +1,7 @@
 ---
 id: ADR-0007
 title: Per-field merge rules, description merge and claim leases
-status: proposed
+status: accepted
 date: 2026-12-20
 tasks: [T-0008]
 supersedes: []
@@ -32,7 +32,7 @@ C for both, with the brief's other rules, as specified in format.md section 8:
 
 With manual sync, two machines can both believe they hold a claim until they sync. The earlier claim then wins and the other agent is told. `sync_before_claim` shrinks that window.
 
-Decided by Claude under the human's fast-track delegation (2026-12-20); implementation proceeds on this basis; the human may veto.
+Decided by Claude under the human's fast-track delegation (2026-12-20), and accepted by the human on 2026-12-20 ("approve nex steps continue"; [clarifications.md](../architecture/clarifications.md)).
 
 ## Consequences
 - Easier: each rule is a pure function of the set of changes, so test vectors can pin it down.

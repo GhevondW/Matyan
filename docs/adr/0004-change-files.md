@@ -1,7 +1,7 @@
 ---
 id: ADR-0004
 title: One immutable, content-addressed change file per atomic edit
-status: proposed
+status: accepted
 date: 2026-12-20
 tasks: [T-0006]
 supersedes: []
@@ -34,7 +34,7 @@ B, as specified in format.md sections 3 and 4:
 
 Names are about 60 ASCII characters and contain a hash that differs between files, so no two names differ only by case, and paths stay far below Windows limits. At the rate in format.md section 13, a month directory holds about 7,500 files, which git and every OS handle well.
 
-Decided by Claude under the human's fast-track delegation (2026-12-20); implementation proceeds on this basis; the human may veto.
+Decided by Claude under the human's fast-track delegation (2026-12-20), and accepted by the human on 2026-12-20 ("approve nex steps continue"; [clarifications.md](../architecture/clarifications.md)).
 
 ## Consequences
 - Easier: validity is a local, exact check on bytes and path (format.md section 4.3). Merges only add files. Agents and humans can read every change.

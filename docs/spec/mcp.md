@@ -1,6 +1,6 @@
 # Matyan MCP server
 
-> **Status: draft (fast track, 2026-12-20).** This is the contract for the agent-facing server. "MUST", "SHOULD" and "MAY" are used as in RFC 2119. The data model, the fold and the conflict rules are in [format.md](format.md). The process model, locking, refresh and the sync steps are in [runtime.md](runtime.md); this document only says what agents see. The human-facing commands are in [cli.md](cli.md) and the TUI in [ui.md](ui.md).
+> **Status: accepted (2026-12-20; written in the fast track).** This is the contract for the agent-facing server. "MUST", "SHOULD" and "MAY" are used as in RFC 2119. The data model, the fold and the conflict rules are in [format.md](format.md). The process model, locking, refresh and the sync steps are in [runtime.md](runtime.md); this document only says what agents see. The human-facing commands are in [cli.md](cli.md) and the TUI in [ui.md](ui.md).
 
 ## 1. Process
 

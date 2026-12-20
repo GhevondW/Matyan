@@ -1,7 +1,7 @@
 ---
 id: ADR-0002
 title: Keep the MIT license
-status: proposed
+status: accepted
 date: 2026-12-20
 tasks: [T-0004]
 supersedes: []
@@ -23,7 +23,7 @@ Pros: the Rust norm (the compiler and most crates); users pick the license they 
 ## Decision
 A: keep MIT. The human chose it, and changing legal terms is the human's call, not a design detail. The main reason to switch would be the patent grant, which matters most once outside contributors, especially companies, take part. Matyan is a binary, not a library that other crates vendor, so the ecosystem norm weighs less.
 
-Decided by Claude under the human's fast-track delegation (2026-12-20); implementation proceeds on this basis; the human may veto.
+Decided by Claude under the human's fast-track delegation (2026-12-20), and accepted by the human on 2026-12-20 ("approve nex steps continue"; [clarifications.md](../architecture/clarifications.md)).
 
 ## Consequences
 - Nothing changes in the repo. Every crate sets `license = "MIT"`.
