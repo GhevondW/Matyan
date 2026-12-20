@@ -25,7 +25,7 @@ Also for agents: `matyan resolve <cf> --keep|--ours|--theirs|--pick <label>|--di
 
 ## Reading the output
 
-- **T-line:** `<id> <status> p<priority> [<flags>] <title>`. Flags: `held:<actor>` (`held:me` is you), `wait:<ids>` (dependencies not done), `cf:<n>` (unresolved conflicts), `ask:<n>` (open asks).
+- **T-line:** `<id> <status> p<priority> [<flags>] <title>`. Flags: `held:<actor>` (`held:me` is you; `held:#<session>` is another session of your own agent), `wait:<ids>` (dependencies not done), `cf:<n>` (unresolved conflicts), `ask:<n>` (open asks).
 - **G-block** (one ticket): a T-line, then a META-line `type=… labels=… deps=<id>:<status> … lease=<left> rev=<hlc> by=<actor>`, then the description and the latest notes (`--- <kind> by <actor> <time>`). The `rev=` value is what `--if-rev` takes.
 - **C-line** (one conflict): `<cf> <kind> <id>[ <field>]: <label> <value> by <actor> <time> | … => <result>`. `ours` is the candidate this machine wrote, `theirs` the other one.
 - **Notices:** `! <kind>[ <subject>]: <text>`, first in a response. Kinds: `untrusted`, `sync_refused`, `claim_lost`, `lease_expired`, `conflict`, `changed`, `answered`, `view_rejected`, `sync_failed`, `sync_stale`.
@@ -36,8 +36,8 @@ Also for agents: `matyan resolve <cf> --keep|--ours|--theirs|--pick <label>|--di
 |---|---|---|
 | `E_ARG` | 2 | Fix the arguments; the message names the bad one. |
 | `E_NOT_FOUND`, `E_AMBIGUOUS` | 3 | `matyan search`; use a longer ID. |
-| `E_CLAIMED` | 4 | Someone else holds it: take other work (`matyan next`). |
-| `E_NOT_HOLDER` | 4 | You don't hold it; nothing to release. Check `MATYAN_SESSION` is the same as when you claimed. |
+| `E_CLAIMED` | 4 | Someone else holds it: take other work (`matyan next`). If the holder is `#<session>` and you can tell it is your own earlier session, `matyan claim <id> --takeover`. |
+| `E_NOT_HOLDER` | 4 | You don't hold it under this identity. Check that `MATYAN_SESSION` is the same as when you claimed, and that you didn't claim through the other interface (MCP or CLI). |
 | `E_HUMAN_ONLY` | 4 | Move the ticket to `review`, or `matyan ask`. |
 | `E_UNKNOWN_STATUS` | 4 | The message lists the valid statuses (`matyan config get statuses`). |
 | `E_STALE` | 4 | The ticket changed since you read it; the error shows it now. Decide again; retry with the new `rev` if still right. |
