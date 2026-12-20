@@ -1,0 +1,1 @@
+{"actor":{"kind":"agent","machine":"ghevonds-macbook-air","name":"claude-code","session":"dogfood1"},"hlc":"2026-12-20T00:48:06.401Z/0","ops":[{"field":"links","t":"add","ticket":"mt-4tdjz","value":"commit:86242d7147274356e33b6304278493d0ad8b44394ab9185658d367d27070845a"}],"replica":"aka51j379a","seen":{},"v":1}
