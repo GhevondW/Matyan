@@ -630,7 +630,8 @@ pub mod validate {
             return Err(arg("choice and pick need resolve"));
         }
         if let Some(pick) = &p.pick {
-            let ok = pick.len() == 1 && pick.bytes().all(|b| b.is_ascii_lowercase());
+            // Labels go a, b, ..., z, aa, ab, ... (format.md section 6).
+            let ok = !pick.is_empty() && pick.bytes().all(|b| b.is_ascii_lowercase());
             if !ok {
                 return Err(arg(format!(
                     "pick is a candidate label such as \"a\", not {pick:?}"
@@ -758,6 +759,22 @@ mod tests {
         assert_eq!(validate::ask_human(&p).unwrap_err().code, ErrorCode::Arg);
         let p: CreateParams = parse(json!({"title": "two\nlines"})).unwrap();
         assert_eq!(validate::create(&p).unwrap_err().code, ErrorCode::Arg);
+    }
+
+    #[test]
+    fn pick_takes_every_candidate_label() {
+        let pick = |label: &str| {
+            let p: UpdateParams =
+                parse(json!({"id": "mt-1234", "resolve": ["cf-0123456789ab"], "pick": label}))
+                    .unwrap();
+            validate::update(&p)
+        };
+        assert!(pick("a").is_ok());
+        // The 27th candidate and later (format.md section 6).
+        assert!(pick("aa").is_ok());
+        for bad in ["", "A", "a1", "b c"] {
+            assert_eq!(pick(bad).unwrap_err().code, ErrorCode::Arg, "{bad:?}");
+        }
     }
 
     #[test]
