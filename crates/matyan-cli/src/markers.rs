@@ -125,10 +125,34 @@ pub fn merge_with_markers(
     Some((out, overlap))
 }
 
-/// Whether a text still has a conflict marker line.
-pub fn has_markers(text: &str) -> bool {
-    text.lines()
-        .any(|l| l.starts_with(OPEN) || l.starts_with(CLOSE) || l == SEP || l == BASE)
+/// The kind of conflict marker a line is, if it is one.
+fn marker_kind(l: &str) -> Option<usize> {
+    if l.starts_with(OPEN) {
+        Some(0)
+    } else if l == BASE {
+        Some(1)
+    } else if l == SEP {
+        Some(2)
+    } else if l.starts_with(CLOSE) {
+        Some(3)
+    } else {
+        None
+    }
+}
+
+/// How many marker lines of each kind a text has.
+fn marker_counts(text: &str) -> [usize; 4] {
+    let mut n = [0; 4];
+    for k in text.lines().filter_map(marker_kind) {
+        n[k] += 1;
+    }
+    n
+}
+
+/// Whether a text has a conflict marker line.
+#[cfg(test)]
+fn has_markers(text: &str) -> bool {
+    text.lines().any(|l| marker_kind(l).is_some())
 }
 
 /// The text to edit for a description conflict: the current description with the overlapping
@@ -169,9 +193,13 @@ pub fn conflict_text(e: &mut Engine, c: &ConflictDto, current: &str) -> Result<S
         .unwrap_or_else(|| current.to_string()))
 }
 
-/// Refuses a saved text that still has markers.
-pub fn check_saved(text: &str) -> Result<()> {
-    if has_markers(text) {
+/// Refuses a saved text that still has markers. Marker-like lines that the description
+/// already had before the editor opened (a Markdown `=======` heading underline, a quoted
+/// git conflict) are its own text, not leftovers: only more of a kind than `original` has
+/// count.
+pub fn check_saved(text: &str, original: &str) -> Result<()> {
+    let (now, before) = (marker_counts(text), marker_counts(original));
+    if now.iter().zip(before.iter()).any(|(n, b)| n > b) {
         return Err(Error::arg(
             "the edited description still has conflict markers (<<<<<<<, |||||||, =======, \
              >>>>>>>); nothing was changed. Remove them and run resolve --edit again",
@@ -213,6 +241,18 @@ mod tests {
             t,
             matyan_core::merge3::merge3(base, "intro\n- [ ] step\nmiddle\nend, ours\n", theirs).0
         );
+    }
+
+    #[test]
+    fn marker_like_lines_the_description_already_had_do_not_block_saving() {
+        let original = "Title\n=======\n\nBody.\n";
+        // The user kept the heading and removed every marker.
+        assert!(check_saved("Title\n=======\n\nBody, edited.\n", original).is_ok());
+        // A leftover separator (one more than the description had) is refused.
+        assert!(check_saved("Title\n=======\n\nBody\n=======\nmore\n", original).is_err());
+        // So is a leftover opening marker, whatever the original had.
+        assert!(check_saved("<<<<<<< a me (ours)\nTitle\n=======\n", original).is_err());
+        assert!(check_saved("plain\n", "plain\n").is_ok());
     }
 
     #[test]

@@ -349,9 +349,11 @@ fn claims_take_over_only_from_your_own_sessions_and_the_loser_is_told_once() {
 fn an_expired_lease_can_be_claimed_by_another_session_which_the_old_one_learns() {
     let w = World::new();
     let m = w.laptop();
-    // Sessions old1 and old2 claimed X and Y 58.5 s ago with 60 s leases.
+    // Sessions old1 and old2 claimed X and Y 55 s ago with 60 s leases (the shortest). The 5 s
+    // left must cover the three commands below that need the leases active, also on a slow
+    // machine.
     let (x, y) = ("mt-abc01".to_string(), "mt-abc02".to_string());
-    let start = now_ms() - 58_500;
+    let start = now_ms() - 55_000;
     claimed_in_the_past(&m, &x, "Short lease", "old1", Hlc::new(start, 0), 60);
     claimed_in_the_past(&m, &y, "Runs out quietly", "old2", Hlc::new(start, 1), 60);
     // Each session sees its claim (the session file records it).
@@ -557,8 +559,8 @@ fn a_handoff_in_one_session_and_a_resume_in_the_next() {
     );
     assert!(
         text.trim_end().ends_with(&format!(
-            "hint: {x} is held by #s1; if that session has ended, continue with claim \
-             {{\"id\":\"{x}\",\"takeover\":true}}"
+            "hint: {x} is held by #s1; if that session has ended, continue with matyan claim \
+             {x} --takeover"
         )),
         "{text}"
     );

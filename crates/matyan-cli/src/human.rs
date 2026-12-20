@@ -268,7 +268,10 @@ pub fn show_ticket(t: &TicketFull, notes: &str) -> String {
         ));
     }
     if k.deleted {
-        s.push_str("  deleted   yes (matyan update --restore undoes it)\n");
+        s.push_str(&format!(
+            "  deleted   yes (matyan update {} --restore undoes it)\n",
+            k.id
+        ));
     }
     for c in t.conflicts.iter().filter(|c| !c.resolved) {
         s.push_str(&format!("  ! conflict {}\n", conflict_line(c)));

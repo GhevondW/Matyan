@@ -42,16 +42,7 @@ pub fn parse_status_map(args: &[String]) -> Result<BTreeMap<String, String>> {
 }
 
 pub fn run(ctx: &mut Ctx, a: &ImportArgs) -> Result<Output> {
-    let dir = if a.dir.is_absolute() {
-        a.dir.clone()
-    } else {
-        let base = match &ctx.g.dir {
-            Some(d) => d.clone(),
-            None => std::env::current_dir()
-                .map_err(|e| Error::internal(format!("cannot read the working directory: {e}")))?,
-        };
-        base.join(&a.dir)
-    };
+    let dir = ctx.path_arg(&a.dir)?;
     let req = ImportRequest {
         dir,
         dry_run: a.dry_run,

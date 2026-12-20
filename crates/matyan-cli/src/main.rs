@@ -28,8 +28,7 @@ fn main() {
                 ErrorKind::DisplayHelp | ErrorKind::DisplayVersion => 0,
                 _ => 2,
             };
-            let wants_json = args.iter().any(|a| a == "--json" || a == "--format=json");
-            if code == 2 && wants_json {
+            if code == 2 && wants_json(&args) {
                 let msg = e.to_string();
                 let first = msg.lines().next().unwrap_or("bad arguments").trim();
                 let first = first.strip_prefix("error: ").unwrap_or(first);
@@ -74,7 +73,8 @@ fn main() {
                 .join(" ")
         ),
     };
-    let result = cmds::run(&mut ctx, &cli.command);
+    // Hints name CLI commands, not MCP calls (mt-jfzqf).
+    let result = cmds::run(&mut ctx, &cli.command).map_err(output::cli_error);
     ctx.collect_notices();
     if let Err(e) = &result
         && e.code == ErrorCode::HumanOnly
@@ -112,6 +112,28 @@ fn main() {
     std::process::exit(code);
 }
 
+/// Whether a command line that clap refused asks for the JSON format, with the precedence of
+/// `main` (`--json`, then `--compact`, then `--format`): its parse error must be JSON too (cli.md
+/// section 1). `--format json` is two arguments as often as `--format=json` is one.
+fn wants_json(args: &[String]) -> bool {
+    let (mut json, mut compact, mut format) = (false, false, None);
+    let mut it = args.iter().skip(1).map(String::as_str);
+    while let Some(a) = it.next() {
+        match a {
+            "--" => break,
+            "--json" => json = true,
+            "--compact" => compact = true,
+            "--format" => format = it.next(),
+            _ => {
+                if let Some(v) = a.strip_prefix("--format=") {
+                    format = Some(v);
+                }
+            }
+        }
+    }
+    json || (!compact && format == Some("json"))
+}
+
 /// The notices of this response (cli.md section 7, mcp.md section 4.5), as the MCP server
 /// sends them: what the body showed counts as delivered; the session's event notices; in the
 /// compact format also the state notices (once per session when they start or change), in the
@@ -130,7 +152,11 @@ fn notices(ctx: &mut cmds::Ctx, result: &matyan_engine::Result<output::Output>) 
             s
         }
     };
-    if let Some(s) = ctx.session.as_mut() {
+    // Blocked by invalid files (an E_INVALID_DATA refresh, or doctor): the index holds a partial
+    // set of changes, and nothing folded from it is served (mcp.md 3.1), event notices included.
+    // The session stays where it was, so those notices come once the data is valid again.
+    let blocked = !e.blocked_files().is_empty();
+    if let Some(s) = ctx.session.as_mut().filter(|_| !blocked) {
         s.record_delivered(shown.conflicts.iter().map(String::as_str));
         s.answered.extend(shown.answered.iter().cloned());
         let ns = session::notices(e, s);
@@ -195,5 +221,28 @@ fn notices(ctx: &mut cmds::Ctx, result: &matyan_engine::Result<output::Output>) 
     }
     if let Some(s) = ctx.session.as_ref() {
         session::save(e, s);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::wants_json;
+
+    fn args(s: &str) -> Vec<String> {
+        std::iter::once("matyan")
+            .chain(s.split_whitespace())
+            .map(String::from)
+            .collect()
+    }
+
+    #[test]
+    fn parse_errors_are_json_in_every_spelling_of_the_json_format() {
+        assert!(wants_json(&args("--json list --bogus")));
+        assert!(wants_json(&args("list --bogus --format=json")));
+        assert!(wants_json(&args("--format json list --bogus")));
+        assert!(!wants_json(&args("--format human list --bogus")));
+        assert!(!wants_json(&args("--compact --format json list")));
+        assert!(!wants_json(&args("list --bogus")));
+        assert!(!wants_json(&args("comment mt-1 -- --json")));
     }
 }

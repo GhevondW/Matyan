@@ -16,7 +16,9 @@ cd "$(dirname "$0")/.."
 export PATH="$HOME/.cargo/bin:$PATH"
 
 cargo build --quiet -p matyan-cli 2>/dev/null || cargo build -p matyan-cli
-MATYAN="$PWD/target/debug/matyan"
+# The binary cargo just built: CARGO_TARGET_DIR moves it.
+MATYAN="${CARGO_TARGET_DIR:-target}/debug/matyan"
+case "$MATYAN" in /*) ;; *) MATYAN="$PWD/$MATYAN" ;; esac
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/matyan-m4.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT

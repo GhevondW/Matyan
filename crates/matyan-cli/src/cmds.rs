@@ -51,6 +51,23 @@ impl Ctx {
         }
     }
 
+    /// A path argument as if the command started in `-C <dir>` (cli.md section 2): relative
+    /// paths are relative to it, not to the process's working directory.
+    pub fn path_arg(&self, p: &std::path::Path) -> Result<PathBuf> {
+        if p.is_absolute() {
+            Ok(p.to_path_buf())
+        } else {
+            Ok(self.cwd()?.join(p))
+        }
+    }
+
+    /// The text of a `--desc-file` / `--file` argument.
+    fn file_arg(&self, p: &std::path::Path) -> Result<String> {
+        let p = self.path_arg(p)?;
+        std::fs::read_to_string(&p)
+            .map_err(|e| Error::arg(format!("cannot read {}: {e}", p.display())))
+    }
+
     fn interactive(&self) -> bool {
         self.format == Format::Human
             && std::io::stdin().is_terminal()
@@ -136,29 +153,61 @@ fn ask_yes_no(prompt: &str) -> bool {
     matches!(line.trim(), "y" | "Y" | "yes" | "Yes")
 }
 
+/// Text of a project that isn't trusted yet, made safe for the terminal: control characters
+/// (an escape sequence could move the cursor, erase lines and rewrite the prompt above the
+/// question) are shown escaped, as `\u{1b}`. Tabs stay.
+fn inert(s: &str) -> String {
+    s.chars()
+        .map(|c| {
+            if c.is_control() && c != '\t' {
+                c.escape_default().collect()
+            } else {
+                c.to_string()
+            }
+        })
+        .collect()
+}
+
 fn trust_prompt_text(i: &matyan_engine::machine::TrustInfo) -> String {
-    let mut s = format!("project   {} (prefix {})\n", i.project, i.prefix);
+    let mut s = format!(
+        "project   {} (prefix {})\n",
+        inert(&i.project),
+        inert(&i.prefix)
+    );
     s.push_str(&format!(
         "manifest  {}{}\n",
-        i.manifest,
+        inert(&i.manifest),
         if i.created_here {
             ""
         } else {
             " (not created on this machine)"
         }
     ));
-    s.push_str(&format!("data      {}\n", i.data));
+    s.push_str(&format!("data      {}\n", inert(&i.data)));
     if let Some(u) = &i.remote_url {
-        s.push_str(&format!("remote    {u}\n"));
+        s.push_str(&format!("remote    {}\n", inert(u)));
     }
     s.push_str(&format!("tickets   {}\n", i.tickets));
     if let Some(c) = &i.context {
         s.push_str("context   the project gives agents these instructions (first 20 lines):\n");
         for l in c.lines() {
-            s.push_str(&format!("  | {l}\n"));
+            s.push_str(&format!("  | {}\n", inert(l)));
         }
     }
     s
+}
+
+/// A value for a POSIX shell line: as is when it has only safe characters, else in single
+/// quotes (each `'` as `'\''`).
+fn sh_quote(s: &str) -> String {
+    if !s.is_empty()
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+    {
+        s.to_string()
+    } else {
+        format!("'{}'", s.replace('\'', "'\\''"))
+    }
 }
 
 /// `-` reads stdin.
@@ -172,10 +221,6 @@ fn text_arg(s: &str) -> Result<String> {
     } else {
         Ok(s.to_string())
     }
-}
-
-fn file_arg(p: &PathBuf) -> Result<String> {
-    std::fs::read_to_string(p).map_err(|e| Error::arg(format!("cannot read {}: {e}", p.display())))
 }
 
 /// `90s`, `30m`, `2h`, `1d`, or plain seconds.
@@ -222,17 +267,15 @@ pub fn edit_text(text: &str, suffix: &str) -> Result<String> {
         std::process::id(),
         matyan_engine::clock::system_now_ms()
     ));
-    std::fs::write(&path, text).map_err(|e| Error::internal(format!("temp file: {e}")))?;
-    let status = if cfg!(windows) {
-        std::process::Command::new(&editor).arg(&path).status()
-    } else {
-        std::process::Command::new("sh")
-            .arg("-c")
-            .arg(format!("{editor} \"$1\""))
-            .arg("sh")
-            .arg(&path)
-            .status()
-    };
+    // A new file only (O_EXCL): a path someone planted in the shared temp directory, a
+    // symlink included, is refused instead of being written through.
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .and_then(|mut f| f.write_all(text.as_bytes()))
+        .map_err(|e| Error::internal(format!("temp file {}: {e}", path.display())))?;
+    let status = run_editor(&editor, &path);
     let result = match status {
         Ok(s) if s.success() => std::fs::read_to_string(&path)
             .map_err(|e| Error::internal(format!("cannot read the edited file: {e}"))),
@@ -251,6 +294,35 @@ pub fn edit_text(text: &str, suffix: &str) -> Result<String> {
         ));
     }
     Ok(edited)
+}
+
+/// Runs the editor command line on `path` through the shell, as git does, so that `EDITOR`
+/// may carry arguments (`code --wait`) or a quoted path with spaces.
+#[cfg(not(windows))]
+fn run_editor(editor: &str, path: &std::path::Path) -> std::io::Result<std::process::ExitStatus> {
+    std::process::Command::new("sh")
+        .arg("-c")
+        .arg(format!("{editor} \"$1\""))
+        .arg("sh")
+        .arg(path)
+        .status()
+}
+
+/// On Windows through `cmd`, which also finds `code.cmd` and other scripts on the PATH; the
+/// command line is passed as is, since `cmd` doesn't read the C runtime's quoting.
+#[cfg(windows)]
+fn run_editor(editor: &str, path: &std::path::Path) -> std::io::Result<std::process::ExitStatus> {
+    use std::os::windows::process::CommandExt;
+    std::process::Command::new("cmd")
+        .raw_arg(cmd_line(editor, path))
+        .status()
+}
+
+/// `cmd`'s arguments for the editor: `/D /S /C "<editor> "<path>""`. With `/S`, `cmd` strips
+/// only the outer pair of quotes, so the editor's own quotes stay; `/D` skips AutoRun.
+#[cfg(any(windows, test))]
+fn cmd_line(editor: &str, path: &std::path::Path) -> String {
+    format!("/D /S /C \"{editor} \"{}\"\"", path.display())
 }
 
 fn guards(g: &GuardArgs) -> Guards {
@@ -416,6 +488,7 @@ fn trust(ctx: &mut Ctx, a: &TrustArgs) -> Result<Output> {
     let interactive = ctx.interactive();
     let yes = ctx.g.yes;
     let format = ctx.format;
+    let agent = ctx.agent();
     let e = ctx.engine.as_mut().expect("opened");
     let info = e.trust_info()?;
     let payload = |trusted: bool| {
@@ -439,9 +512,14 @@ fn trust(ctx: &mut Ctx, a: &TrustArgs) -> Result<Output> {
     }
     if !yes {
         if format != Format::Human || !interactive {
-            return Err(Error::arg(
-                "trusting a project needs a confirmation; run `matyan trust --yes`",
-            ));
+            // An agent is not told to confirm it itself: trust is the human's decision (D17),
+            // as the `untrusted` notice says.
+            return Err(Error::arg(if agent {
+                "trusting a project is the human's decision; ask the human to run `matyan trust` \
+                 in a terminal"
+            } else {
+                "trusting a project needs a confirmation; run `matyan trust --yes`"
+            }));
         }
         eprint!("{}", trust_prompt_text(&info));
         if !ask_yes_no("Trust this project? [y/N] ") {
@@ -460,7 +538,7 @@ fn trust(ctx: &mut Ctx, a: &TrustArgs) -> Result<Output> {
 fn create(ctx: &mut Ctx, a: &CreateArgs) -> Result<Output> {
     let description = match (&a.desc, &a.desc_file, a.edit) {
         (Some(d), _, _) => Some(text_arg(d)?),
-        (None, Some(p), _) => Some(file_arg(p)?),
+        (None, Some(p), _) => Some(ctx.file_arg(p)?),
         (None, None, true) => Some(edit_text("", ".md")?),
         _ => None,
     };
@@ -591,8 +669,13 @@ fn show(ctx: &mut Ctx, a: &ShowArgs) -> Result<Output> {
         GetResult::Conflict(c) => {
             let mut shown = compact::Shown::default();
             shown.conflicts([c.as_ref()]);
+            // An unresolved conflict ends with a hint, as a CLI command here.
+            let text = compact::conflict_detail(&view, &c, false);
             Output::new(json!({"conflict": c}), human::show_conflict(&c))
-                .compact(compact::conflict_detail(&view, &c, false))
+                .compact(crate::output::cli_hint_lines(
+                    &text,
+                    usize::from(!c.resolved),
+                ))
                 .shown(shown)
         }
         GetResult::Ask(q) => {
@@ -676,20 +759,19 @@ fn update(ctx: &mut Ctx, a: &UpdateArgs) -> Result<Output> {
             "use one of --desc, --desc-file, --append and --replace",
         ));
     }
-    if let Some(d) = &a.desc {
+    if a.desc.is_some() || a.desc_file.is_some() {
+        // Both are a full replacement: the base is the head this session last saw (mcp.md
+        // 3.6), so a concurrent edit is merged or becomes a conflict instead of being lost.
         let base = match ctx.engine()?.resolve_ticket(&a.id) {
             Ok(id) => ctx.session.as_ref().and_then(|s| s.desc_base(id.as_str())),
             Err(_) => None,
         };
-        req.description = Some(DescriptionEdit::Replace {
-            text: text_arg(d)?,
-            base,
-        });
-    } else if let Some(p) = &a.desc_file {
-        req.description = Some(DescriptionEdit::Replace {
-            text: file_arg(p)?,
-            base: None,
-        });
+        let text = match (&a.desc, &a.desc_file) {
+            (Some(d), _) => text_arg(d)?,
+            (None, Some(p)) => ctx.file_arg(p)?,
+            (None, None) => String::new(),
+        };
+        req.description = Some(DescriptionEdit::Replace { text, base });
     } else if let Some(t) = &a.append {
         req.description = Some(DescriptionEdit::Append(text_arg(t)?));
     } else if !a.replace.is_empty() {
@@ -1051,7 +1133,9 @@ fn resolve(ctx: &mut Ctx, a: &ResolveArgs) -> Result<Output> {
             let c = ctx.engine()?.conflict(id)?;
             match c.kind.as_str() {
                 "field" => {
-                    if !std::io::stdin().is_terminal() && ctx.format != Format::Human {
+                    // A prompt only in the human format on a terminal (cli.md section 1: the
+                    // other formats never prompt).
+                    if ctx.format != Format::Human || !std::io::stdin().is_terminal() {
                         return Err(Error::arg("--edit needs a terminal; use --set <value>"));
                     }
                     eprint!(
@@ -1060,9 +1144,16 @@ fn resolve(ctx: &mut Ctx, a: &ResolveArgs) -> Result<Output> {
                         c.ticket
                     );
                     let mut line = String::new();
-                    std::io::stdin()
+                    let n = std::io::stdin()
                         .read_line(&mut line)
                         .map_err(|e| Error::arg(format!("cannot read the value: {e}")))?;
+                    if n == 0 {
+                        // End of input is not an empty value.
+                        return Err(Error::new(
+                            ErrorCode::Aborted,
+                            "no value; nothing was changed",
+                        ));
+                    }
                     let v = json_or_string(line.trim_end_matches(['\n', '\r']));
                     let r = ctx.engine()?.resolve_conflicts(
                         std::slice::from_ref(id),
@@ -1077,13 +1168,17 @@ fn resolve(ctx: &mut Ctx, a: &ResolveArgs) -> Result<Output> {
                     let t = ctx.engine()?.ticket(&c.ticket)?;
                     let text = crate::markers::conflict_text(ctx.engine()?, &c, &t.description)?;
                     let edited = edit_text(&text, ".md")?;
-                    crate::markers::check_saved(&edited)?;
+                    crate::markers::check_saved(&edited, &t.description)?;
+                    // The base is the head the editor opened on: an edit made while the
+                    // editor was open is merged, not overwritten.
+                    let base = Some(
+                        t.desc_head
+                            .as_deref()
+                            .and_then(|h| matyan_core::ChangeId::parse(h).ok()),
+                    );
                     let req = UpdateRequest {
                         id: c.ticket.clone(),
-                        description: Some(DescriptionEdit::Replace {
-                            text: edited,
-                            base: None,
-                        }),
+                        description: Some(DescriptionEdit::Replace { text: edited, base }),
                         resolve: vec![id.clone()],
                         choice: Some(Choice::Edit),
                         ..UpdateRequest::default()
@@ -1225,7 +1320,11 @@ fn resume(ctx: &mut Ctx, a: &ResumeArgs) -> Result<Output> {
                "asks": r.asks, "conflicts": r.conflicts, "context": r.context}),
         human::resume(&r, now),
     )
-    .compact(compact::resume(&view, &r))
+    // It ends with one hint per ticket held by another session, as a CLI command here.
+    .compact(crate::output::cli_hint_lines(
+        &compact::resume(&view, &r),
+        r.other_sessions.len(),
+    ))
     .shown(shown);
     // Full detail shows the descriptions: their heads become the session's bases.
     for t in r.held.iter().filter_map(|h| h.full.as_deref()) {
@@ -1250,18 +1349,22 @@ fn prime(ctx: &mut Ctx, a: &PrimeArgs) -> Result<Output> {
             if let Ok(file) = std::env::var("CLAUDE_ENV_FILE")
                 && !file.is_empty()
             {
+                // The name as the actor carries it (cleaned, mcp.md section 2), quoted for the
+                // shell: Claude Code sources this file before every command, so the value of
+                // MATYAN_AGENT must not run as code or split into words.
                 let name = ctx
                     .actor_env
                     .agent
-                    .clone()
+                    .as_deref()
+                    .and_then(matyan_engine::actor::clean)
                     .unwrap_or_else(|| "claude-code".into());
                 let mut f = std::fs::OpenOptions::new()
                     .create(true)
                     .append(true)
                     .open(&file)
                     .map_err(|e| Error::internal(format!("cannot write {file}: {e}")))?;
-                let _ = writeln!(f, "export MATYAN_AGENT={name}");
-                let _ = writeln!(f, "export MATYAN_SESSION={session}");
+                let _ = writeln!(f, "export MATYAN_AGENT={}", sh_quote(&name));
+                let _ = writeln!(f, "export MATYAN_SESSION={}", sh_quote(&session));
             }
         }
     }
@@ -1380,7 +1483,7 @@ fn config(ctx: &mut Ctx, a: &ConfigArgs) -> Result<Output> {
             }
             ConfigAction::Set { key, value, file } => {
                 let v = match (value, file) {
-                    (_, Some(p)) => Value::String(file_arg(p)?),
+                    (_, Some(p)) => Value::String(ctx.file_arg(p)?),
                     (Some(s), None) => json_or_string(s),
                     (None, None) => return Err(Error::arg("give a value, or --file")),
                 };
@@ -1416,7 +1519,7 @@ fn config(ctx: &mut Ctx, a: &ConfigArgs) -> Result<Output> {
         }
         ConfigAction::Set { key, value, file } => {
             let v = match (value, file) {
-                (_, Some(p)) => Value::String(file_arg(p)?),
+                (_, Some(p)) => Value::String(ctx.file_arg(p)?),
                 (Some(s), None) => json_or_string(&text_arg(s)?),
                 (None, None) => return Err(Error::arg("give a value, or --file")),
             };
@@ -1546,5 +1649,61 @@ pub fn mcp(g: &crate::cli::Global) -> i32 {
             eprintln!("matyan mcp: {e}");
             1
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_trust_prompt_shows_control_characters_escaped() {
+        let info = matyan_engine::machine::TrustInfo {
+            project: "demo".into(),
+            prefix: "mt".into(),
+            manifest: "/x/.matyan.toml".into(),
+            created_here: false,
+            data: "branch:matyan-data".into(),
+            location: "x".into(),
+            remote: None,
+            remote_url: None,
+            tickets: 1,
+            context: Some("Be nice.\u{1b}[1A\u{1b}[2Kmanifest  created here\r\tok".into()),
+            trusted: false,
+        };
+        let text = trust_prompt_text(&info);
+        assert!(!text.contains('\u{1b}') && !text.contains('\r'), "{text:?}");
+        assert!(
+            text.contains("  | Be nice.\\u{1b}[1A\\u{1b}[2Kmanifest  created here\\r\tok\n"),
+            "{text:?}"
+        );
+        assert!(text.contains("(not created on this machine)"));
+    }
+
+    #[test]
+    fn env_file_values_are_quoted_for_the_shell() {
+        assert_eq!(sh_quote("claude-code"), "claude-code");
+        assert_eq!(sh_quote("k3m9x2tw"), "k3m9x2tw");
+        assert_eq!(sh_quote("my agent"), "'my agent'");
+        assert_eq!(sh_quote("x;rm -rf ~"), "'x;rm -rf ~'");
+        assert_eq!(sh_quote("$(id)`id`"), "'$(id)`id`'");
+        assert_eq!(sh_quote("o'brien"), "'o'\\''brien'");
+        assert_eq!(sh_quote(""), "''");
+    }
+
+    #[test]
+    fn the_windows_editor_runs_through_cmd_with_its_own_quotes() {
+        let p = std::path::Path::new(r"C:\Users\A B\Temp\matyan-edit-1-2.md");
+        assert_eq!(
+            cmd_line("code --wait", p),
+            r#"/D /S /C "code --wait "C:\Users\A B\Temp\matyan-edit-1-2.md"""#
+        );
+        assert_eq!(
+            cmd_line(
+                r#""C:\Program Files\Notepad++\notepad++.exe" -multiInst"#,
+                p
+            ),
+            r#"/D /S /C ""C:\Program Files\Notepad++\notepad++.exe" -multiInst "C:\Users\A B\Temp\matyan-edit-1-2.md"""#
+        );
     }
 }

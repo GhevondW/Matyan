@@ -49,14 +49,19 @@ pub fn save(engine: &Engine, s: &SessionState) {
     let Ok(bytes) = serde_json::to_vec(s) else {
         return;
     };
+    // One temp file per process: two commands of the same session running at once must not
+    // write into the same temp file, or one could rename the other's half-written file into
+    // place (a torn session file reads as a new session).
     let tmp = dir.join(format!(
-        ".{}.tmp",
+        ".{}.{}.tmp",
         p.file_name()
             .map(|n| n.to_string_lossy())
-            .unwrap_or_default()
+            .unwrap_or_default(),
+        std::process::id()
     ));
-    if std::fs::write(&tmp, bytes).is_ok() {
-        let _ = std::fs::rename(&tmp, &p);
+    // A failed write (a full disk) or rename leaves no temp file behind.
+    if std::fs::write(&tmp, bytes).is_err() || std::fs::rename(&tmp, &p).is_err() {
+        let _ = std::fs::remove_file(&tmp);
     }
 }
 
@@ -65,6 +70,22 @@ pub fn record(s: &mut SessionState, me: &str, json: &serde_json::Map<String, Val
     let wrote = json
         .get("write")
         .is_some_and(|w| w.get("change").is_some_and(Value::is_string));
+    // Every ticket a write of this command changed is touched, as the MCP server records
+    // it: also the writes of `comment`, `handoff`, `ask --block` and `resolve`, whose results
+    // don't carry the ticket. Conflict notices follow the touched tickets.
+    let writes = json.get("write").into_iter().chain(
+        json.get("writes")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten(),
+    );
+    for w in writes {
+        if w.get("change").is_some_and(Value::is_string)
+            && let Some(id) = w.get("ticket").and_then(Value::as_str)
+        {
+            s.record_write(id);
+        }
+    }
     let mut tickets: Vec<&Value> = Vec::new();
     if let Some(t) = json.get("ticket") {
         tickets.push(t);

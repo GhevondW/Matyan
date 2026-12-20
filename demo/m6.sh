@@ -17,7 +17,9 @@ START_UI=1
 [ "${1:-}" = "--no-ui" ] && START_UI=0
 
 cargo build --quiet -p matyan-cli 2>/dev/null || cargo build -p matyan-cli
-MATYAN="$PWD/target/debug/matyan"
+# The binary cargo just built: CARGO_TARGET_DIR moves it.
+MATYAN="${CARGO_TARGET_DIR:-target}/debug/matyan"
+case "$MATYAN" in /*) ;; *) MATYAN="$PWD/$MATYAN" ;; esac
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/matyan-m6.XXXXXX")"
 export MATYAN_HOME="$WORK/home" MATYAN_MACHINE=laptop MATYAN_HUMAN=alice
