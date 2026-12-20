@@ -4,7 +4,7 @@ Agent-first ticket tracker that stores its data in git. **Source of truth: [docs
 
 ## Current phase
 
-**Fast track, Phase 4: implementation** (the human's instruction, 2026-12-20). Gate 0 is approved; Phases 1–3 were compressed into `docs/spec/`, `docs/adr/` and `docs/plan.md`. M0 and M1 are done (`demo/m0.sh`, `demo/m1.sh`); M2 (MCP), M3 (sync), M4 (agent workflow), M5 (import, dogfood) and M6 (TUI) are in progress with parallel agents. Milestone checkpoints still apply: tests pass, a demo script, a summary.
+**Fast track, Phase 4: implementation done** (the human's instruction, 2026-12-20). M0–M6 are implemented, each with a checkpoint demo in `demo/`; Matyan now tracks itself (T-0070). Open items are in `docs/architecture/ARCHITECTURE.md` ("Still open") and in Matyan (`matyan list`).
 
 Phases: 0 Bootstrap → 1 Architecture → 2 Spec → 3 Plan → 4 Implement (milestones M1–M6).
 
@@ -16,9 +16,13 @@ Phases: 0 Bootstrap → 1 Architecture → 2 Spec → 3 Plan → 4 Implement (mi
 
 ## Session routine
 
-- **Start:** read the newest entry of `tasks/LOG.md`, then `tasks/BOARD.md`, then the Handoff of any `in_progress` task.
-- **End, or when context is getting long:** update the task's Handoff and `tasks/BOARD.md`, and add a `tasks/LOG.md` entry.
-- Formats: tasks in [tasks/README.md](tasks/README.md), ADRs in [docs/adr/README.md](docs/adr/README.md).
+Matyan tracks its own work since 2026-12-20 (T-0070). The files in `tasks/` are frozen history: they were imported as tickets, which keep their T-IDs as aliases (`matyan show T-0070` works). Here, "the task file and `BOARD.md`" in the working rules means the Matyan ticket; `tasks/LOG.md` stays the session log.
+
+- **Start:** `matyan prime` (or the MCP `resume` tool; `.mcp.json` registers `matyan mcp`): what you hold, handoff notes, ready work, the inbox. Then `matyan next` and `matyan claim <id>`.
+- **While working:** `matyan update`, `matyan comment`; commit code with a `Ticket: <id>` trailer; `matyan ask` for decisions only the human can make.
+- **End, or when context is getting long:** `matyan handoff <id> "<where you stopped, what's next, files touched>"` (`--release` when you stop), then `matyan sync`. Add a `tasks/LOG.md` entry at every checkpoint.
+- The CLI writes as the agent `claude-code` when `CLAUDECODE=1` is set; set `MATYAN_SESSION` to keep one identity across commands.
+- Formats: tickets in [docs/spec/format.md](docs/spec/format.md), commands in [docs/spec/cli.md](docs/spec/cli.md), ADRs in [docs/adr/README.md](docs/adr/README.md).
 
 ## Working rules
 

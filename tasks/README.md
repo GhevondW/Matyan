@@ -1,5 +1,7 @@
 # Local task tracking
 
+> **Frozen since 2026-12-20.** Matyan tracks its own work now (T-0070). These files were imported with `matyan import`; each ticket keeps its T-ID as an alias. New work goes into Matyan; `LOG.md` stays the session log.
+
 Until Matyan can track itself (milestone M5), work is tracked here in plain Markdown. M5 imports these files, so keep them in the format below.
 
 ## Files
