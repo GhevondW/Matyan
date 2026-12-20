@@ -1,0 +1,1 @@
+{"actor":{"kind":"agent","machine":"ghevonds-macbook-air","name":"claude-code","session":"dogfood1"},"hlc":"2026-12-20T00:47:08.017Z/0","ops":[{"body":"Merged in 9180fe9: sync in MCP and TUI, one-change resolves, CLI/MCP notice parity, byte-exact mcp.md examples. 498 tests, all demos pass.","kind":"comment","t":"note","ticket":"mt-2t447"}],"replica":"aka51j379a","seen":{},"v":1}
