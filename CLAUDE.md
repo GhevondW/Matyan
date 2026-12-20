@@ -18,7 +18,8 @@ Phases: 0 Bootstrap → 1 Architecture → 2 Spec → 3 Plan → 4 Implement (mi
 
 Matyan tracks its own work since 2026-12-20 (T-0070). The files in `tasks/` are frozen history: they were imported as tickets, which keep their T-IDs as aliases (`matyan show T-0070` works). Here, "the task file and `BOARD.md`" in the working rules means the Matyan ticket; `tasks/LOG.md` stays the session log.
 
-- **Start:** `matyan prime` (or the MCP `resume` tool; `.mcp.json` registers `matyan mcp`): what you hold, handoff notes, ready work, the inbox. Then `matyan next` and `matyan claim <id>`.
+- **How to use Matyan as an agent:** the `matyan` skill ([.claude/skills/matyan/SKILL.md](.claude/skills/matyan/SKILL.md)). The SessionStart hook in `.claude/settings.json` runs `matyan prime --hook`, which prints the snapshot and gives each session its own `MATYAN_SESSION`.
+- **Start:** `matyan prime` (or the MCP `resume` tool; `.mcp.json` registers `matyan mcp`): what you hold, handoff notes, ready work, the inbox. Then `matyan next --claim` (or `matyan claim <id>`).
 - **While working:** `matyan update`, `matyan comment`; commit code with a `Ticket: <id>` trailer; `matyan ask` for decisions only the human can make.
 - **End, or when context is getting long:** `matyan handoff <id> "<where you stopped, what's next, files touched>"` (`--release` when you stop), then `matyan sync`. Add a `tasks/LOG.md` entry at every checkpoint.
 - The CLI writes as the agent `claude-code` when `CLAUDECODE=1` is set; set `MATYAN_SESSION` to keep one identity across commands.

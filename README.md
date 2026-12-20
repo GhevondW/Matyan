@@ -68,6 +68,14 @@ Add `matyan prime` as a SessionStart hook, for example in `.claude/settings.json
 
 `prime` prints a short snapshot (at most 600 tokens) into the agent's context: the tickets it holds with their latest handoff, ready work, the inbox counts and the project context. With `--hook` it also gives the session's later shell commands one agent identity. An agent with a shell can use the CLI instead of MCP; every MCP tool has a CLI twin ([cli.md](docs/spec/cli.md) section 7), and the CLI writes as the agent `claude-code` when `CLAUDECODE=1` is set.
 
+Give agents the skill [`.claude/skills/matyan/`](.claude/skills/matyan/SKILL.md): the session loop (prime, claim, comment, ask, handoff, sync), the rules that keep parallel agents out of each other's way, and a reference of every tool, command, output format and error. Claude Code loads it by itself in this repository. For your other repositories, link it into your personal skills once:
+
+```sh
+ln -s "$PWD/.claude/skills/matyan" ~/.claude/skills/matyan
+```
+
+This repository ships all three: [`.mcp.json`](.mcp.json), [`.claude/settings.json`](.claude/settings.json) with the hook, and the skill.
+
 ## Where the data lives
 
 A repository is connected when it has a `.matyan.toml` at its root, found by walking up from the current directory like `.git`. The manifest names one of three data locations, which all use the same format:
