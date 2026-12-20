@@ -298,10 +298,12 @@ pub fn decode_change_value(raw: &Value) -> Result<Change, ValidationError> {
         None => return fail("", "a change is an object"),
     };
     let v = match obj.get("v") {
-        Some(v) if is_int(v) => v.as_i64().expect("an integer"),
+        Some(v) if is_int(v) => v,
         _ => return fail("/v", "v is a required integer"),
     };
-    if v != FORMAT_VERSION as i64 {
+    // An integer above i64::MAX (possible in a value that did not come from the canonical
+    // parser) is just another unsupported version.
+    if v.as_i64() != Some(i64::from(FORMAT_VERSION)) {
         return Err(at(
             InvalidReason::UnsupportedVersion,
             "/v",
@@ -313,10 +315,35 @@ pub fn decode_change_value(raw: &Value) -> Result<Change, ValidationError> {
     serde_json::from_value(raw.clone()).map_err(|e| at(InvalidReason::Schema, "", e.to_string()))
 }
 
-/// Validates a typed change against sections 4.2, 6 and 7, exactly as a reader would. Writers
-/// call this (or [`encode_valid`]) before encoding a change.
+/// Validates a typed change against sections 4.1, 4.2, 5, 6 and 7, exactly as a reader would.
+/// Writers call this (or [`encode_valid`]) before encoding a change.
 pub fn validate_change(change: &Change) -> Result<(), ValidationError> {
-    decode_change_value(&change.to_value()).map(|_| ())
+    check_hlc_ranges(change)?;
+    let raw = change.to_value();
+    canonical::check_value(&raw).map_err(not_canonical)?;
+    decode_change_value(&raw).map(|_| ())
+}
+
+/// Section 5: the change's own HLC and every `seen` HLC are in range. The text form of an HLC
+/// clamps a wall time after 9999-12-31, so a typed change is checked before it is serialized.
+fn check_hlc_ranges(change: &Change) -> Result<(), ValidationError> {
+    if !change.hlc.is_valid() {
+        return fail("/hlc", "the HLC is after 9999-12-31");
+    }
+    for (replica, hlc) in &change.seen {
+        if !hlc.is_valid() {
+            return fail(
+                &ptr("/seen", replica.as_str()),
+                "the HLC is after 9999-12-31",
+            );
+        }
+    }
+    Ok(())
+}
+
+fn not_canonical(e: canonical::CanonicalError) -> ValidationError {
+    let code = e.code();
+    with_code(invalid(InvalidReason::NotCanonical, e.to_string()), code)
 }
 
 /// The relative path a valid change is stored at.
@@ -328,14 +355,9 @@ pub fn relative_path(record: &ChangeRecord) -> String {
 /// ingest. The bytes go through [`decode_change_file`], so a writer never writes a change that
 /// a reader would refuse.
 pub fn encode_valid(change: &Change) -> Result<(String, Vec<u8>, ChangeRecord), ValidationError> {
-    if !change.hlc.is_valid() {
-        return fail("/hlc", "the HLC is after 9999-12-31");
-    }
+    check_hlc_ranges(change)?;
     let raw = change.to_value();
-    let mut bytes = canonical::to_canonical(&raw).map_err(|e| {
-        let code = e.code();
-        with_code(invalid(InvalidReason::NotCanonical, e.to_string()), code)
-    })?;
+    let mut bytes = canonical::to_canonical(&raw).map_err(not_canonical)?;
     let id = canonical::change_id(&bytes);
     bytes.push(b'\n');
     let rel = layout::relative_path(change.hlc, &id);
@@ -1000,5 +1022,62 @@ mod tests {
             decode_change_value(&v3).unwrap_err().reason,
             InvalidReason::Schema
         );
+    }
+
+    #[test]
+    fn a_version_above_i64_max_is_unsupported_not_a_panic() {
+        // A value not from the canonical parser (the index reads stored JSON with serde_json)
+        // may hold an integer above i64::MAX.
+        let mut v4 = change(vec![Op::Create { ticket: t() }]).to_value();
+        v4["v"] = u64::MAX.into();
+        assert_eq!(
+            decode_change_value(&v4).unwrap_err().reason,
+            InvalidReason::UnsupportedVersion
+        );
+    }
+
+    #[test]
+    fn typed_changes_are_checked_like_the_bytes_a_reader_gets() {
+        let float = change(vec![Op::Set {
+            ticket: t(),
+            field: "estimate".into(),
+            value: serde_json::json!(1.5),
+        }]);
+        let e = validate_change(&float).unwrap_err();
+        assert_eq!(e.reason, InvalidReason::NotCanonical);
+        assert_eq!(e.detail_code, Some("number"));
+        let key = change(vec![Op::Set {
+            ticket: t(),
+            field: "estimate".into(),
+            value: serde_json::json!({"é": 1}),
+        }]);
+        assert_eq!(validate_change(&key).unwrap_err().detail_code, Some("key"));
+    }
+
+    #[test]
+    fn typed_changes_with_an_hlc_past_9999_are_refused() {
+        // The text form clamps a wall time after 9999-12-31: refuse it before serializing.
+        let mut late = change(vec![Op::Create { ticket: t() }]);
+        late.hlc = Hlc::new(crate::hlc::MAX_WALL_MS + 1, 0);
+        let e = validate_change(&late).unwrap_err();
+        assert_eq!(
+            (e.reason, e.at.as_deref()),
+            (InvalidReason::Schema, Some("/hlc"))
+        );
+        let mut seen = change(vec![Op::Create { ticket: t() }]);
+        seen.hlc = Hlc::new(crate::hlc::MAX_WALL_MS, 100);
+        seen.seen.insert(
+            "z81rt5c0vb".parse().unwrap(),
+            Hlc::new(crate::hlc::MAX_WALL_MS + 5, 3),
+        );
+        for e in [
+            validate_change(&seen).unwrap_err(),
+            encode_valid(&seen).unwrap_err(),
+        ] {
+            assert_eq!(
+                (e.reason, e.at.as_deref()),
+                (InvalidReason::Schema, Some("/seen/z81rt5c0vb"))
+            );
+        }
     }
 }

@@ -76,13 +76,22 @@ impl CanonicalError {
 /// Checks that a value can be written as canonical JSON.
 pub fn check_value(value: &Value) -> Result<(), CanonicalError> {
     let mut sink = Vec::new();
-    write_value(value, &mut sink, 1)
+    write_value(value, &mut sink, 1, MAX_DEPTH)
 }
 
 /// Serializes a value to canonical JSON bytes (without the final line feed).
 pub fn to_canonical(value: &Value) -> Result<Vec<u8>, CanonicalError> {
     let mut out = Vec::with_capacity(256);
-    write_value(value, &mut out, 1)?;
+    write_value(value, &mut out, 1, MAX_DEPTH)?;
+    Ok(out)
+}
+
+/// Serializes a value by the rules of [`to_canonical`] except the nesting limit. For documents
+/// derived from changes, such as the state dump, which nest a change's values a few levels
+/// deeper than the change did; their depth stays bounded by that of the changes.
+pub fn to_canonical_unbounded(value: &Value) -> Result<Vec<u8>, CanonicalError> {
+    let mut out = Vec::with_capacity(256);
+    write_value(value, &mut out, 1, usize::MAX)?;
     Ok(out)
 }
 
@@ -93,7 +102,12 @@ pub fn to_canonical_string(value: &Value) -> Result<String, CanonicalError> {
     Ok(String::from_utf8(bytes).expect("canonical JSON is UTF-8"))
 }
 
-fn write_value(value: &Value, out: &mut Vec<u8>, depth: usize) -> Result<(), CanonicalError> {
+fn write_value(
+    value: &Value,
+    out: &mut Vec<u8>,
+    depth: usize,
+    max_depth: usize,
+) -> Result<(), CanonicalError> {
     match value {
         Value::Null => out.extend_from_slice(b"null"),
         Value::Bool(true) => out.extend_from_slice(b"true"),
@@ -101,7 +115,7 @@ fn write_value(value: &Value, out: &mut Vec<u8>, depth: usize) -> Result<(), Can
         Value::Number(n) => write_number(n, out)?,
         Value::String(s) => write_string(s, out),
         Value::Array(items) => {
-            if depth > MAX_DEPTH {
+            if depth > max_depth {
                 return Err(CanonicalError::Depth);
             }
             out.push(b'[');
@@ -109,15 +123,15 @@ fn write_value(value: &Value, out: &mut Vec<u8>, depth: usize) -> Result<(), Can
                 if i > 0 {
                     out.push(b',');
                 }
-                write_value(item, out, depth + 1)?;
+                write_value(item, out, depth + 1, max_depth)?;
             }
             out.push(b']');
         }
         Value::Object(map) => {
-            if depth > MAX_DEPTH {
+            if depth > max_depth {
                 return Err(CanonicalError::Depth);
             }
-            write_object(map, out, depth)?;
+            write_object(map, out, depth, max_depth)?;
         }
     }
     Ok(())
@@ -127,6 +141,7 @@ fn write_object(
     map: &Map<String, Value>,
     out: &mut Vec<u8>,
     depth: usize,
+    max_depth: usize,
 ) -> Result<(), CanonicalError> {
     let mut keys: Vec<&String> = map.keys().collect();
     if let Some(bad) = keys.iter().find(|k| !k.is_ascii()) {
@@ -143,7 +158,7 @@ fn write_object(
         }
         write_string(key, out);
         out.push(b':');
-        write_value(&map[key.as_str()], out, depth + 1)?;
+        write_value(&map[key.as_str()], out, depth + 1, max_depth)?;
     }
     out.push(b'}');
     Ok(())
@@ -562,6 +577,28 @@ mod tests {
         let ok = format!("{}1{}", "[".repeat(64), "]".repeat(64));
         assert!(parse(ok.as_bytes()).is_ok());
         assert!(to_canonical(&parse(ok.as_bytes()).unwrap()).is_ok());
+    }
+
+    #[test]
+    fn unbounded_serialization_differs_only_in_depth() {
+        let mut deep = json!({"b": 1, "a": "x"});
+        for _ in 0..70 {
+            deep = json!([deep]);
+        }
+        assert_eq!(to_canonical(&deep), Err(CanonicalError::Depth));
+        let text = String::from_utf8(to_canonical_unbounded(&deep).unwrap()).unwrap();
+        assert_eq!(
+            text,
+            format!(
+                "{}{{\"a\":\"x\",\"b\":1}}{}",
+                "[".repeat(70),
+                "]".repeat(70)
+            )
+        );
+        assert_eq!(
+            to_canonical_unbounded(&json!([1.5])),
+            Err(CanonicalError::Float)
+        );
     }
 
     #[test]
