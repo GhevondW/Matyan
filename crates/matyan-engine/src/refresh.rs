@@ -150,7 +150,7 @@ impl Engine {
         // Look before taking the lock: maybe nothing is new.
         let months: Vec<&str> = plan.months.keys().map(String::as_str).collect();
         let listing = list_ops_months(&self.locs.project_dir, &months)?;
-        let known = self.index.known_paths()?;
+        let known = self.known_paths_in(&plan)?;
         let listed: HashSet<&str> = listing.files.iter().map(|f| f.rel_path.as_str()).collect();
         let has_new = listing.files.iter().any(|f| !known.contains(&f.rel_path));
         let has_missing = known.iter().any(|p| {
@@ -223,6 +223,18 @@ impl Engine {
         Ok(plan)
     }
 
+    /// The stored paths in the directories `plan` covers (listed or vanished): every path the
+    /// listing and the missing-file check compare with, without loading the whole project's.
+    fn known_paths_in(&self, plan: &Plan) -> Result<HashSet<String>> {
+        let dirs: Vec<String> = plan
+            .months
+            .keys()
+            .map(|m| dir_key(m))
+            .chain(plan.vanished.iter().cloned())
+            .collect();
+        Ok(self.index.known_paths_in(dirs.iter().map(String::as_str))?)
+    }
+
     fn dir_entries(&self, plan: &Plan) -> Vec<DirEntry> {
         let now = system_now_ms();
         plan.months
@@ -253,7 +265,7 @@ impl Engine {
         let plan = self.plan_listing(false, &rejected)?;
         let months: Vec<&str> = plan.months.keys().map(String::as_str).collect();
         let listing = list_ops_months(&self.locs.project_dir, &months)?;
-        let known = self.index.known_paths()?;
+        let known = self.known_paths_in(&plan)?;
         let listed: HashSet<String> = listing.files.iter().map(|f| f.rel_path.clone()).collect();
         let temp_files = listing.temp_files.clone();
         let scan = scan_listing(listing, &known)?;

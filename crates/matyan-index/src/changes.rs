@@ -340,6 +340,30 @@ impl Index {
         Ok(paths)
     }
 
+    /// The stored paths under the given directories (`ops/2026-12` holds `ops/2026-12/...`),
+    /// for a refresh that lists only those directories: a range scan of the `path` index, so the
+    /// cost follows the directories' size, not the project's.
+    pub fn known_paths_in<'a, I>(&self, dirs: I) -> Result<HashSet<String>>
+    where
+        I: IntoIterator<Item = &'a str>,
+    {
+        let mut stmt = self
+            .conn
+            .prepare_cached("SELECT path FROM changes WHERE path >= ?1 AND path < ?2")?;
+        let mut paths = HashSet::new();
+        for dir in dirs {
+            let dir = dir.trim_end_matches('/');
+            // Every path that starts with `<dir>/`: `0` is the byte after `/`.
+            let rows = stmt.query_map(params![format!("{dir}/"), format!("{dir}0")], |r| {
+                r.get::<_, String>(0)
+            })?;
+            for p in rows {
+                paths.insert(p?);
+            }
+        }
+        Ok(paths)
+    }
+
     /// Whether a change is stored.
     pub fn contains_change(&self, id: &ChangeId) -> Result<bool> {
         Ok(self

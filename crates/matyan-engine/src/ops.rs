@@ -765,11 +765,15 @@ impl Engine {
         unchanged: Vec<String>,
         resolved: Vec<ResolvedDto>,
     ) -> Result<WriteDto> {
-        let ctx = self.read_ctx()?;
         let mut new_conflicts: Vec<ConflictDto> = Vec::new();
-        for id in &c.new_conflicts {
-            if let Some(conf) = self.index.conflict(id)? {
-                new_conflicts.push(self.conflict_dto(&ctx, &conf)?);
+        if !c.new_conflicts.is_empty() {
+            // Loading the context reads every ticket's state: only when there is a conflict
+            // to describe.
+            let ctx = self.read_ctx()?;
+            for id in &c.new_conflicts {
+                if let Some(conf) = self.index.conflict(id)? {
+                    new_conflicts.push(self.conflict_dto(&ctx, &conf)?);
+                }
             }
         }
         let rev = match ticket {
