@@ -76,32 +76,26 @@ fn main() {
     };
     let result = cmds::run(&mut ctx, &cli.command);
     ctx.collect_notices();
-    // Event notices for an agent session, then what this command did (cli.md section 7).
-    if let (Some(e), Some(s)) = (ctx.engine.as_mut(), ctx.session.as_mut()) {
-        let ns = session::notices(e, s);
-        ctx.notices.extend(ns);
-        if let Ok(out) = &result {
-            session::record(s, &e.actor_id(), &out.json);
-        }
-        let _ = e.collect_notices(s);
-        session::save(e, s);
+    if let Err(e) = &result
+        && e.code == ErrorCode::HumanOnly
+        && ctx.agent()
+    {
+        ctx.notices.push(NoticeOut {
+            kind: "agent_env".into(),
+            subject: None,
+            message: "the CLI writes as an agent because MATYAN_AGENT or CLAUDECODE=1 is set; \
+                      make human-only changes from a separate terminal"
+                .into(),
+            line: None,
+        });
     }
+    notices(&mut ctx, &result);
     let code = match result {
         Ok(out) => {
             print_ok(ctx.format, ctx.g.quiet, &ctx.notices, &out);
             out.exit
         }
         Err(e) => {
-            if e.code == ErrorCode::HumanOnly && ctx.agent() {
-                ctx.notices.push(NoticeOut {
-                    kind: "agent_env".into(),
-                    subject: None,
-                    message: "the CLI writes as an agent because MATYAN_AGENT or CLAUDECODE=1 \
-                              is set; make human-only changes from a separate terminal"
-                        .into(),
-                    line: None,
-                });
-            }
             let compact = (ctx.format == Format::Compact)
                 .then(|| {
                     ctx.engine.as_ref().map(|en| {
@@ -116,4 +110,90 @@ fn main() {
         }
     };
     std::process::exit(code);
+}
+
+/// The notices of this response (cli.md section 7, mcp.md section 4.5), as the MCP server
+/// sends them: what the body showed counts as delivered; the session's event notices; in the
+/// compact format also the state notices (once per session when they start or change), in the
+/// order of mcp.md 4.5, at most 10, the rest held in the session file for the next command.
+fn notices(ctx: &mut cmds::Ctx, result: &matyan_engine::Result<output::Output>) {
+    let compact = ctx.format == Format::Compact;
+    let Some(e) = ctx.engine.as_mut() else {
+        return;
+    };
+    let view = matyan_engine::compact::View::new(e.actor_id(), e.now_ms());
+    let shown = match result {
+        Ok(out) => out.shown.clone(),
+        Err(err) => {
+            let mut s = matyan_engine::compact::Shown::default();
+            s.error(&view, err);
+            s
+        }
+    };
+    if let Some(s) = ctx.session.as_mut() {
+        s.record_delivered(shown.conflicts.iter().map(String::as_str));
+        s.answered.extend(shown.answered.iter().cloned());
+        let ns = session::notices(e, s);
+        ctx.notices.extend(ns);
+        if let Ok(out) = result {
+            session::record(s, &e.actor_id(), &out.json);
+            for (ticket, head) in &out.desc_bases {
+                s.record_desc_base(ticket, head.as_deref());
+            }
+        }
+        let _ = e.collect_notices(s);
+    }
+    if compact {
+        let states = e.state_notices().unwrap_or_default();
+        let mut pending: Vec<matyan_engine::HeldNotice> = match ctx.session.as_mut() {
+            Some(s) => std::mem::take(&mut s.held),
+            None => Vec::new(),
+        };
+        pending.extend(ctx.notices.iter().map(|n| matyan_engine::HeldNotice {
+            kind: n.kind.clone(),
+            line: output::notice_line(n),
+        }));
+        let lines = match ctx.session.as_mut() {
+            Some(s) => {
+                for kind in ["untrusted", "sync_refused"] {
+                    if !states.iter().any(|n| n.kind == kind) {
+                        s.state_ended(kind);
+                    }
+                }
+                for n in &states {
+                    if s.state_due(n) {
+                        pending.push(matyan_engine::HeldNotice {
+                            kind: n.kind.clone(),
+                            line: n.line.clone(),
+                        });
+                    }
+                }
+                let (lines, held) = matyan_engine::arrange_notices(pending);
+                s.held = held;
+                lines
+            }
+            // Without a session every command is a new session: its state notices, and
+            // nothing to hold notices in.
+            None => {
+                pending.extend(states.into_iter().map(|n| matyan_engine::HeldNotice {
+                    kind: n.kind,
+                    line: n.line,
+                }));
+                pending.sort_by_key(|n| matyan_engine::notice_rank(&n.kind));
+                pending.into_iter().map(|n| n.line).collect()
+            }
+        };
+        ctx.notices = lines
+            .into_iter()
+            .map(|line| NoticeOut {
+                kind: String::new(),
+                subject: None,
+                message: line.trim_start_matches("! ").to_string(),
+                line: Some(line),
+            })
+            .collect();
+    }
+    if let Some(s) = ctx.session.as_ref() {
+        session::save(e, s);
+    }
 }

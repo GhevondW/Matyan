@@ -4,7 +4,8 @@
 #     agent, and closed ones hidden behind `.`;
 #   - a question from an agent in the inbox;
 #   - two conflicts from a simulated second machine (a copy of the project whose change file
-#     is copied back, as sync will do in M3): a priority and an overlapping description edit.
+#     is copied back by hand: this demo's project keeps its data in a `dir:` location, which
+#     has no sync): a priority and an overlapping description edit.
 # Then it prints a walkthrough of the keys and starts `matyan ui` when run in a terminal
 # (pass --no-ui to only seed and print). Everything happens under a temporary MATYAN_HOME;
 # the directory is kept so the UI can be opened again, and the script prints how to remove it.
@@ -63,7 +64,7 @@ cp -R "$WORK/matyan" "$WORK/matyan-desk"
        --desc "$(printf 'Generate HLCs as in format.md section 5, under the write lock.\n- [ ] generation under the lock\n- [ ] skew warning in doctor only\n')" >/dev/null )
 quiet update "$HLC" -s in_progress \
   --desc "$(printf 'Generate HLCs as in format.md section 5, under the write lock.\n- [ ] generation under the lock\n- [x] skew warning in doctor and status\n')"
-echo "  copying the desk's new change files over, as sync will (M3):"
+echo "  copying the desk's new change files over (dir: data has no sync; branch mode syncs them):"
 ( cd "$WORK/matyan-desk/.matyan-data" && for f in ops/*/*.json; do
     [ -e "$WORK/matyan/.matyan-data/$f" ] || { mkdir -p "$WORK/matyan/.matyan-data/$(dirname "$f")"; cp "$f" "$WORK/matyan/.matyan-data/$f"; echo "    $f"; }
   done )

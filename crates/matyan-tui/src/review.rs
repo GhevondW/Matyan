@@ -745,12 +745,10 @@ impl<B: UiBackend> App<B> {
         if self.refuse_read_only() {
             return;
         }
-        let changes = self.backend.changes_needed(&update);
         self.overlay = Some(Overlay::Save(Save {
             ticket,
             lines,
             update,
-            changes,
         }));
     }
 

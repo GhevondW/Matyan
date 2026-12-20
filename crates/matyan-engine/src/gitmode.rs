@@ -39,6 +39,9 @@ pub(crate) struct GitBackend {
     pub tree_prefix: String,
     /// The last status computed, keyed by (`tip`, tracking ref) (runtime.md section 11).
     pub status_cache: Option<StatusCacheEntry>,
+    /// Branch mode: the top level of the worktree that holds the manifest, where git runs, so
+    /// a relative local remote URL resolves as it does for the user's git.
+    pub work_dir: Option<PathBuf>,
 }
 
 /// A cached [`BranchStatus`] for one (`tip`, `T`) pair.
@@ -112,7 +115,13 @@ impl GitBackend {
             Err(e) => return Err(git_error(e)),
         };
         let common_dir = fsutil::canonicalize(&common_dir)?;
+        let work_dir = git
+            .show_toplevel(manifest_dir)
+            .ok()
+            .flatten()
+            .or_else(|| Some(manifest_dir.to_path_buf()));
         Ok(GitBackend {
+            work_dir,
             git,
             git_dir: common_dir,
             branch: branch.to_string(),
@@ -149,6 +158,7 @@ impl GitBackend {
             url: Some(url.to_string()),
             tree_prefix: tree_prefix_of(path),
             status_cache: None,
+            work_dir: None,
         })
     }
 
@@ -167,6 +177,7 @@ impl GitBackend {
             .machine(settings.machine.clone())
             .interactive(interactive)
             .network_timeout(settings.sync_timeout)
+            .work_dir(self.work_dir.clone())
     }
 
     /// Opens the repository handle (hooks disabled through `<lock dir>/no-hooks`) and chooses

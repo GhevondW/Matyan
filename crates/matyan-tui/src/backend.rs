@@ -99,13 +99,6 @@ pub trait UiBackend {
 
     /// Switch to another known project, by manifest path.
     fn switch_project(&mut self, manifest: &str) -> Result<(), UiError>;
-
-    /// How many changes [`UiBackend::update`] writes for `update`: one, unless the backend has
-    /// to split it (the save confirmation says so).
-    fn changes_needed(&self, update: &TicketUpdate) -> usize {
-        let _ = update;
-        1
-    }
 }
 
 /// A new ticket (the `n` form).

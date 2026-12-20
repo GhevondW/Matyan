@@ -6,7 +6,7 @@
 
 use matyan_engine::compact::{self, View};
 use matyan_engine::read::GetResult;
-use matyan_mcp::backend::{NextReply, SyncReport};
+use matyan_mcp::backend::NextReply;
 use matyan_mcp::format::{self, Reply};
 
 use super::example_project as ex;
@@ -36,9 +36,9 @@ pub fn render(name: &str) -> String {
             &ex::get(),
             now,
         ))))),
-        "get_conflict" => body(&Reply::Get(GetResult::Conflict(Box::new(te::conflict(
-            &ex::get_conflict(),
-        ))))),
+        "get_conflict" => body(&Reply::Get(GetResult::Conflict(Box::new(
+            te::conflict_with(&ex::get_conflict(), ex::get_conflict_detail()),
+        )))),
         "search" => {
             let s = ex::search();
             body(&Reply::Search(
@@ -68,13 +68,12 @@ pub fn render(name: &str) -> String {
             now,
         ))),
         "ask_human" => body(&Reply::AskHuman(te::ask_result(&ex::ask_human()))),
-        "sync" => body(&Reply::Sync(SyncReport::Synced {
-            committed: 3,
-            pushed: true,
-            received: 7,
-            received_tickets: 4,
-            new_conflicts: ex::sync_conflicts().iter().map(te::conflict).collect(),
-        })),
+        "sync" => body(&Reply::Sync(te::sync_report(
+            3,
+            7,
+            4,
+            ex::sync_conflicts().iter().map(te::conflict).collect(),
+        ))),
         "notices" => ex::notices()
             .iter()
             .map(|n| compact::notice_line(&v, &te::notice(n)))

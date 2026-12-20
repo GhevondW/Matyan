@@ -31,9 +31,9 @@
 //! | Writes | [`Engine::create`], [`Engine::update`], [`Engine::comment`], [`Engine::handoff`], [`Engine::claim`], [`Engine::release`], [`Engine::next_claim`], [`Engine::ask_human`], [`Engine::answer`], [`Engine::config_set`], [`Engine::resolve_conflicts`] |
 //! | Reads | [`Engine::get`], [`Engine::ticket`], [`Engine::list`], [`Engine::search`], [`Engine::next`], [`Engine::inbox`], [`Engine::conflicts`], [`Engine::status_counts`], [`Engine::config_get`], [`Engine::config_list`], [`Engine::resume`], [`Engine::resolve`] |
 //! | Views | [`Engine::views_dir`], [`Engine::regenerate_all_views`], [`Engine::take_view_reports`] |
-//! | Notices | [`SessionState`], [`Engine::collect_notices`], [`Engine::take_warnings`] |
+//! | Notices | [`SessionState`], [`Engine::collect_notices`], [`Engine::state_notices`], [`Engine::take_warnings`], [`arrange_notices`] (order, at most 10, the rest held), [`compact::Shown`] |
 //! | Editor | [`Engine::edit_buffer`], [`Engine::apply_edit_buffer`] (`matyan update -e`) |
-//! | Sync | [`Engine::sync`] ([`SyncOptions`] → [`SyncReport`], also on `E_SYNC` / `E_REMOTE_INVALID` errors as [`Error::sync`]), [`Engine::status`] ([`StatusReport`]), [`Engine::sync_state`] ([`SyncState`], cheap, for the `sync_stale` and `sync_refused` notices); `sync_before_claim` runs inside [`Engine::claim`] and [`Engine::next_claim`] ([`ClaimSync`]) |
+//! | Sync | [`Engine::sync`], [`Engine::sync_with_progress`] ([`SyncOptions`] → [`SyncReport`], also on `E_SYNC` / `E_REMOTE_INVALID` errors as [`Error::sync`]), [`Engine::status`] ([`StatusReport`]), [`Engine::sync_state`] ([`SyncState`], cheap, for the `sync_stale` and `sync_refused` notices); `sync_before_claim` runs inside [`Engine::claim`] and [`Engine::next_claim`] ([`ClaimSync`]) |
 //! | Repair | [`Engine::doctor`] |
 //! | Code and import | [`Engine::link_scan`] (`Ticket:` trailers, cli.md 6.23), [`Engine::import_tasks`] (`tasks/*.md`, cli.md 6.24) |
 //! | Machine | [`machine::trust_entries`], [`machine::manifest_for_project`], [`Engine::trust_info`], [`machine::machine_config_get`] / `_set` / `_list` |
@@ -80,20 +80,22 @@ pub use actor::ActorEnv;
 pub use clock::{Clock, SharedClock, SystemClock, TestClock};
 pub use doctor::{Check, DoctorOptions, DoctorReport, Level};
 pub use dto::{
-    AnswerDto, AskDto, CandidateDto, ClaimDto, ConflictDto, NoteDto, ResolvedByDto, ResolvedDto,
-    StampDto, Ticket, TicketFull, WriteDto,
+    AnswerDto, AskDto, CandidateDto, ClaimDto, ConflictDetail, ConflictDto, HunkDto, NoteDto,
+    ResolvedByDto, ResolvedDto, StampDto, Ticket, TicketFull, WriteDto,
 };
 pub use error::{BadFile, Error, ErrorCode, Result};
 pub use ids::Target;
 pub use import::{ImportRequest, ImportResult, TaskFile, parse_task};
 pub use links::{LinkScanRequest, LinkScanResult};
-pub use notices::{Notice, SessionState};
+pub use notices::{
+    HeldNotice, NOTICE_ORDER, Notice, SessionState, StateNotice, arrange_notices, notice_rank,
+};
 pub use open::{Engine, InitOptions, InitReport, LockWaitFn, OpenOptions, Warning};
 pub use ops::{
     AnswerRequest, AnswerResult, AskRequest, AskResult, Choice, ClaimKind, ClaimRequest,
     ClaimResult, CreateRequest, CreateResult, DescriptionEdit, Guards, HandoffRequest,
-    HandoffResult, NextClaimRequest, NextClaimResult, ReleaseRequest, ReleaseResult, SetEdit,
-    StatusChange, TextEdit, UpdateRequest, UpdateResult, format_dur,
+    HandoffResult, NextClaimRequest, NextClaimResult, ReleaseRequest, ReleaseResult, Resolve,
+    SetEdit, StatusChange, TextEdit, UpdateRequest, UpdateResult, format_dur,
 };
 pub use read::{
     ConfigValue, ConflictFilter, GetResult, HeldFilter, HeldTicket, Hidden, InboxCounts,

@@ -4,24 +4,22 @@
 //! [`Engine::refresh`] and [`Engine::version`] for other processes' writes, and writes through
 //! the engine's requests, which enforce every rule (trust, statuses, human-only, cycles).
 //!
-//! Gaps in the engine API, worked around here (see the crate report):
-//! - [`UpdateRequest`] has one `choice` and `pick` for all of its `resolve` conflicts, and no
-//!   comment. A conflict review that stages different choices on one ticket is written as one
-//!   change per choice; a comment and a forced release are changes of their own.
-//! - There is no `sync` yet (milestone M3): the sync job reports "not available yet"
-//!   ([`run_sync`]).
+//! - A save of the conflict review is one [`UpdateRequest`]: the field changes, a choice per
+//!   conflict ([`Resolve`]), a comment and a forced release, all in **one change** (ui.md
+//!   section 6.4).
+//! - The sync key runs [`Engine::sync_with_progress`] on a background thread, on an engine of
+//!   its own ([`sync_engine`]); the status bar reads [`Engine::sync_state`].
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use matyan_core::causality::saw;
 use matyan_core::state::TicketState;
 use matyan_core::{ActorKind, ChangeId, ChangeRecord, Hlc, Op, TicketId};
 use matyan_engine::{
     AnswerRequest, AskDto, Choice, ClaimRequest, ConflictDto, ConflictFilter, CreateRequest,
-    EditBuffer, Engine, ListFilter, OpenOptions, ReleaseRequest, SearchQuery, SetEdit, Ticket,
-    UpdateRequest, ViewReportKind, WriteDto, machine,
+    EditBuffer, Engine, ErrorCode, ListFilter, OpenOptions, ReleaseRequest, Resolve, SearchQuery,
+    SetEdit, SyncOptions, Ticket, UpdateRequest, ViewReportKind, WriteDto, machine,
 };
 use serde_json::Value;
 
@@ -124,16 +122,28 @@ impl EngineBackend {
         } else {
             DataMode::Branch
         };
+        // The sync side (runtime.md section 11): cheap, no refresh and no lock; git is asked
+        // only when the refs moved.
+        let sync = self.engine.sync_state().ok();
+        let pending = match &sync {
+            Some(s) => s.pending,
+            None => self.engine.index().pending_count().unwrap_or(0),
+        };
         StatusInfo {
-            pending: self.engine.index().pending_count().unwrap_or(0),
-            // Fetch state arrives with sync (milestone M3).
-            ahead: None,
-            behind: None,
-            last_fetch_ms: None,
+            pending,
+            ahead: sync.as_ref().and_then(|s| s.ahead),
+            behind: sync.as_ref().and_then(|s| s.behind),
+            last_fetch_ms: sync
+                .as_ref()
+                .and_then(|s| s.last_fetch.as_deref())
+                .and_then(utc_ms),
             mode,
             remote: self.engine.remote().map(str::to_string),
             trusted: self.engine.is_trusted(),
-            remote_invalid: None,
+            remote_invalid: sync
+                .as_ref()
+                .and_then(|s| s.refused.as_ref())
+                .map(|r| r.files.len()),
             clock_skew: self.clock_skew,
             agent_mode: self.engine.actor().kind == ActorKind::Agent,
         }
@@ -279,26 +289,16 @@ fn desc_base(changes: &[ChangeRecord], tid: &TicketId, candidates: &[CandidateIn
         return String::new();
     };
     let later_change = later.op.split('/').next().unwrap_or("");
-    let Some(d) = changes.iter().find(|r| r.id.as_str() == later_change) else {
-        return String::new();
-    };
-    let base = d.change.ops.iter().find_map(|op| match op {
-        Op::Desc { ticket, base, .. } if ticket == tid => Some(base.clone()),
-        _ => None,
-    });
-    match base.flatten() {
-        Some(b) => match changes.iter().find(|r| r.id == b) {
-            Some(rec) if saw(d, rec) => {
-                matyan_engine::fold::version_text(changes, tid, b.as_str()).unwrap_or_default()
-            }
-            _ => String::new(),
-        },
-        None => String::new(),
-    }
+    matyan_engine::fold::desc_base_text(changes, tid, later_change)
 }
 
 fn hlc(s: &str) -> Hlc {
     s.parse().unwrap_or_default()
+}
+
+/// Milliseconds of an RFC 3339 UTC time as the engine writes it (`last_fetch`).
+fn utc_ms(s: &str) -> Option<u64> {
+    format!("{s}/0").parse::<Hlc>().ok().map(|h| h.wall_ms)
 }
 
 fn summary_of(t: &Ticket, default_status: &str) -> TicketSummary {
@@ -377,19 +377,9 @@ fn report(w: &WriteDto) -> WriteReport {
     }
 }
 
-fn merge(into: &mut WriteReport, more: WriteReport) {
-    if more.change.is_some() {
-        into.change = more.change;
-    }
-    if more.ticket.is_some() {
-        into.ticket = more.ticket;
-    }
-    into.lines.extend(more.lines);
-    into.skipped.extend(more.skipped);
-}
-
-/// The base request of an update: every field change, no resolutions.
-fn base_request(u: &TicketUpdate) -> Result<UpdateRequest, UiError> {
+/// The engine request of an update: every field change, the comment, the forced release and
+/// a choice per conflict, written as one change.
+fn request(u: &TicketUpdate) -> Result<UpdateRequest, UiError> {
     let sets = |v: &[String]| v.iter().map(|s| SetEdit::parse(s)).collect::<Vec<_>>();
     let description = match &u.description {
         Some(d) => {
@@ -404,6 +394,17 @@ fn base_request(u: &TicketUpdate) -> Result<UpdateRequest, UiError> {
         }
         None => None,
     };
+    let resolutions = u
+        .resolutions
+        .iter()
+        .map(|r| match r.choice {
+            ResolveChoice::Keep => Resolve::new(r.conflict.clone(), Choice::Keep),
+            ResolveChoice::Dismiss => Resolve::new(r.conflict.clone(), Choice::Dismiss),
+            ResolveChoice::Edit => Resolve::new(r.conflict.clone(), Choice::Edit),
+            // With `pick`, the engine records ours or theirs from the candidate.
+            ResolveChoice::Pick(l) => Resolve::pick(r.conflict.clone(), l.to_string()),
+        })
+        .collect();
     Ok(UpdateRequest {
         id: u.id.clone(),
         title: u.title.clone(),
@@ -417,75 +418,11 @@ fn base_request(u: &TicketUpdate) -> Result<UpdateRequest, UiError> {
         links: sets(&u.links),
         fields: u.fields.clone(),
         description,
+        resolutions,
+        comment: u.comment.clone(),
+        release_force: u.release_force,
         ..UpdateRequest::default()
     })
-}
-
-fn has_changes(r: &UpdateRequest) -> bool {
-    r.title.is_some()
-        || r.status.is_some()
-        || r.priority.is_some()
-        || r.assignee.is_some()
-        || r.ticket_type.is_some()
-        || r.deleted.is_some()
-        || !r.labels.is_empty()
-        || !r.deps.is_empty()
-        || !r.links.is_empty()
-        || !r.fields.is_empty()
-        || r.description.is_some()
-}
-
-/// A choice and a candidate label: the resolutions one engine request can carry.
-type GroupKey = (Choice, Option<String>);
-
-/// The engine requests that write an update: the field changes with the `edit` resolutions,
-/// then one request per other (choice, pick).
-fn plan_requests(u: &TicketUpdate) -> Result<Vec<UpdateRequest>, UiError> {
-    let mut base = base_request(u)?;
-    let mut edits = Vec::new();
-    let mut groups: Vec<(GroupKey, Vec<String>)> = Vec::new();
-    for r in &u.resolutions {
-        let key = match r.choice {
-            ResolveChoice::Edit => {
-                edits.push(r.conflict.clone());
-                continue;
-            }
-            ResolveChoice::Keep => (Choice::Keep, None),
-            ResolveChoice::Dismiss => (Choice::Dismiss, None),
-            // With `pick`, the engine records ours or theirs from the candidate.
-            ResolveChoice::Pick(l) => (Choice::Ours, Some(l.to_string())),
-        };
-        match groups.iter_mut().find(|(k, _)| *k == key) {
-            Some((_, v)) => v.push(r.conflict.clone()),
-            None => groups.push((key, vec![r.conflict.clone()])),
-        }
-    }
-    let mut out = Vec::new();
-    if has_changes(&base) || !edits.is_empty() {
-        if !edits.is_empty() {
-            base.resolve = edits;
-            base.choice = Some(Choice::Edit);
-        } else if let Some(pos) = groups
-            .iter()
-            .position(|((c, _), _)| matches!(c, Choice::Keep | Choice::Dismiss))
-        {
-            // Keep and dismiss write no value, so they can share the change.
-            let ((c, _), cfs) = groups.remove(pos);
-            base.resolve = cfs;
-            base.choice = Some(c);
-        }
-        out.push(base);
-    }
-    for ((choice, pick), cfs) in groups {
-        out.push(UpdateRequest {
-            id: u.id.clone(),
-            resolve: cfs,
-            choice: Some(choice),
-            pick,
-            ..UpdateRequest::default()
-        });
-    }
-    Ok(out)
 }
 
 /// The prefix in a manifest file (`prefix = "mt"`), for the project list.
@@ -720,37 +657,8 @@ impl UiBackend for EngineBackend {
         if u.is_empty() {
             return Err(UiError::new("E_ARG", "nothing to update"));
         }
-        let mut out = WriteReport::default();
-        let mut changes = 0;
-        for req in plan_requests(&u)? {
-            let r = self.engine.update(&req).map_err(err)?;
-            if r.write.change.is_some() {
-                changes += 1;
-            }
-            merge(&mut out, report(&r.write));
-        }
-        if u.release_force {
-            let r = self
-                .engine
-                .release(&ReleaseRequest {
-                    id: u.id.clone(),
-                    force: true,
-                    ..ReleaseRequest::default()
-                })
-                .map_err(err)?;
-            changes += usize::from(r.write.change.is_some());
-            merge(&mut out, report(&r.write));
-            out.lines.push(format!("released the claim on {}", u.id));
-        }
-        if let Some(body) = &u.comment {
-            let r = self.engine.comment(&u.id, body, None).map_err(err)?;
-            changes += usize::from(r.write.change.is_some());
-            merge(&mut out, report(&r.write));
-        }
-        if changes > 1 {
-            out.lines.push(format!("{changes} changes written"));
-        }
-        Ok(out)
+        let r = self.engine.update(&request(&u)?).map_err(err)?;
+        Ok(report(&r.write))
     }
 
     fn claim(&mut self, id: &str, takeover: bool) -> Result<WriteReport, UiError> {
@@ -859,12 +767,6 @@ impl UiBackend for EngineBackend {
             .collect())
     }
 
-    fn changes_needed(&self, u: &TicketUpdate) -> usize {
-        plan_requests(u).map_or(1, |r| r.len())
-            + usize::from(u.release_force)
-            + usize::from(u.comment.is_some())
-    }
-
     fn switch_project(&mut self, manifest: &str) -> Result<(), UiError> {
         let mut o = (self.options)();
         o.manifest = Some(PathBuf::from(manifest));
@@ -877,11 +779,7 @@ impl UiBackend for EngineBackend {
 }
 
 /// The sync, on the background thread (runtime.md section 10). It opens its own engine (an
-/// [`Engine`] is one per thread) on the same manifest.
-///
-/// The engine has no `sync` yet (milestone M3). To enable it, replace the `not_yet` return
-/// with `engine_sync(options, manifest, progress)`, which opens the engine as shown and maps
-/// the engine's report to [`SyncReport`].
+/// [`Engine`] is one per thread) on the same manifest, and reports each step to `progress`.
 fn run_sync(
     options: &OptionsFn,
     manifest: PathBuf,
@@ -895,16 +793,70 @@ fn run_sync(
             ..SyncReport::default()
         });
     }
-    let _ = (options, &manifest, progress);
-    Ok(SyncReport {
-        status: SyncStatus::NotAvailable,
-        message: Some("sync: not available yet (it comes with milestone M3)".into()),
-        ..SyncReport::default()
-    })
+    let mut engine = sync_engine(options, manifest)?;
+    match engine.sync_with_progress(&SyncOptions::default(), &|step| progress(step)) {
+        Ok(r) => Ok(sync_report(&r, None)),
+        // A failed or refused sync still has a report: the box shows what was done and why.
+        Err(e) if matches!(e.code, ErrorCode::Sync | ErrorCode::RemoteInvalid) => match &e.sync {
+            Some(r) => Ok(sync_report(r, Some(e.message.clone()))),
+            None => Err(err(e)),
+        },
+        Err(e) => Err(err(e)),
+    }
 }
 
-/// Opens the sync's engine on `manifest` (for [`run_sync`] once the engine can sync).
-#[allow(dead_code)]
+/// The engine's sync report for the result box.
+fn sync_report(r: &matyan_engine::SyncReport, message: Option<String>) -> SyncReport {
+    use matyan_engine::SyncStatus as S;
+    let status = match r.status {
+        _ if r.mode == "dir" => SyncStatus::NotAvailable,
+        S::Ok => SyncStatus::Ok,
+        S::CommittedOnly => SyncStatus::CommittedOnly,
+        S::Offline => SyncStatus::Offline,
+        S::Auth => SyncStatus::Auth,
+        S::Rejected => SyncStatus::Rejected,
+        S::PushFailed => SyncStatus::PushFailed,
+        S::PushRefused => SyncStatus::PushRefused,
+        S::Error => SyncStatus::Error,
+    };
+    SyncReport {
+        status,
+        committed: r.committed as u64,
+        received: r.received as u64,
+        pushed: r.pushed as u64,
+        received_tickets: r.received_tickets.clone(),
+        new_conflicts: r.new_conflicts.iter().map(|c| c.id.clone()).collect(),
+        claims_lost: r
+            .claims_lost
+            .iter()
+            .map(|c| match &c.winner {
+                Some(w) => format!("{} held by {}; {w} holds it now", c.ticket, c.actor),
+                None => format!("{} held by {}; it is no longer held", c.ticket, c.actor),
+            })
+            .collect(),
+        rejected: r
+            .rejected
+            .iter()
+            .map(|f| InvalidFile {
+                path: f.path.clone(),
+                reason: if f.detail.is_empty() {
+                    f.reason.clone()
+                } else {
+                    format!("{}: {}", f.reason, f.detail)
+                },
+            })
+            .collect(),
+        warnings: r.warnings.iter().map(|w| w.message.clone()).collect(),
+        message,
+        git_stderr: r
+            .git_stderr
+            .as_deref()
+            .map(|s| s.lines().map(str::to_string).collect())
+            .unwrap_or_default(),
+    }
+}
+
+/// Opens the sync's engine on `manifest`: the TUI's options, short-lived.
 fn sync_engine(options: &OptionsFn, manifest: PathBuf) -> Result<Engine, UiError> {
     let mut o = tui_options(options());
     o.manifest = Some(manifest);
@@ -918,9 +870,11 @@ mod tests {
     use crate::backend::Resolution;
 
     #[test]
-    fn mixed_choices_become_one_request_per_choice() {
+    fn mixed_choices_are_one_request() {
         let mut u = TicketUpdate::new("mt-9a1cd");
         u.status = Some("blocked".into());
+        u.comment = Some("why".into());
+        u.release_force = true;
         u.resolutions = vec![
             Resolution {
                 conflict: "cf-000000000001".into(),
@@ -934,33 +888,19 @@ mod tests {
                 conflict: "cf-000000000003".into(),
                 choice: ResolveChoice::Pick('b'),
             },
-            Resolution {
-                conflict: "cf-000000000004".into(),
-                choice: ResolveChoice::Keep,
-            },
         ];
-        let reqs = plan_requests(&u).unwrap();
-        assert_eq!(reqs.len(), 3);
-        assert_eq!(reqs[0].status.as_deref(), Some("blocked"));
-        assert_eq!(reqs[0].resolve, vec!["cf-000000000001"]);
-        assert_eq!(reqs[0].choice, Some(Choice::Edit));
-        assert_eq!(reqs[1].resolve, vec!["cf-000000000002", "cf-000000000004"]);
-        assert_eq!(reqs[1].choice, Some(Choice::Keep));
-        assert_eq!(reqs[2].pick.as_deref(), Some("b"));
-        assert!(!has_changes(&reqs[2]));
-    }
-
-    #[test]
-    fn keep_shares_the_change_of_field_edits() {
-        let mut u = TicketUpdate::new("mt-9a1cd");
-        u.labels = vec!["+m1".into()];
-        u.resolutions = vec![Resolution {
-            conflict: "cf-000000000002".into(),
-            choice: ResolveChoice::Keep,
-        }];
-        let reqs = plan_requests(&u).unwrap();
-        assert_eq!(reqs.len(), 1);
-        assert_eq!(reqs[0].labels, vec![SetEdit::Add("m1".into())]);
-        assert_eq!(reqs[0].choice, Some(Choice::Keep));
+        let r = request(&u).unwrap();
+        assert_eq!(r.status.as_deref(), Some("blocked"));
+        assert_eq!(r.comment.as_deref(), Some("why"));
+        assert!(r.release_force);
+        assert_eq!(
+            r.resolutions,
+            vec![
+                Resolve::new("cf-000000000001", Choice::Edit),
+                Resolve::new("cf-000000000002", Choice::Keep),
+                Resolve::pick("cf-000000000003", "b"),
+            ]
+        );
+        assert!(r.resolve.is_empty());
     }
 }

@@ -70,11 +70,9 @@ pub fn t_k3m9x() -> Ticket {
         conflicts: 1,
         ticket_type: Some(s("task")),
         labels: strings(&["core", "testvectors"]),
-        // mcp.md's `get` example shows this dependency in review but no `wait:` flag; the
-        // fixture follows the example (see the spec notes in the report).
         deps: vec![Dep {
             id: s("mt-7f3k9"),
-            status: s("review"),
+            status: s("done"),
         }],
         rev: s("2026-12-20T08:03:12.550Z/0"),
         by: s(HUMAN),
@@ -269,6 +267,26 @@ pub fn get() -> TicketDetail {
 /// `get {"id":"cf-81d0c4a9e2b7"}`.
 pub fn get_conflict() -> Conflict {
     desc_conflict()
+}
+
+/// The detail `get` reads for the description conflict: the one overlapping hunk of a's and
+/// b's versions of DESC_9A1CD, and the revision note of b's change.
+pub fn get_conflict_detail() -> matyan_engine::ConflictDetail {
+    let a = DESC_9A1CD.replace("- [ ] skew warning", "- [x] skew warning");
+    let b = DESC_9A1CD.replace("doctor and status", "doctor only");
+    matyan_engine::ConflictDetail {
+        deleted: false,
+        hunks: vec![matyan_engine::HunkDto {
+            line: 4,
+            base: strings(&["- [ ] skew warning in doctor and status"]),
+            sides: vec![
+                strings(&["- [x] skew warning in doctor and status"]),
+                strings(&["- [ ] skew warning in doctor only"]),
+            ],
+        }],
+        revision_note: Some(s("rev:5c0e9d7b31aa4f20b8c6d1e2f3a4b5c6")),
+        texts: vec![(s("a"), a), (s("b"), b)],
+    }
 }
 
 /// `search {"query":"merge"}`.
@@ -488,7 +506,7 @@ pub fn stale() -> ErrorOut {
         message: s(
             "mt-9a1cd changed after rev 2026-12-20T08:41:02.117Z/0 by desk/ghevond: status in_progress->blocked; comment \"Wait for the index schema first.\"",
         ),
-        hint: None,
+        hint: Some(s("retry with the new rev if still right")),
         current: Some(detail_9a1cd_blocked()),
     }
 }

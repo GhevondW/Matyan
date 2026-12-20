@@ -57,22 +57,16 @@ impl SyncState {
         if let Some(r) = &self.refused {
             out.push(state_notice(
                 "sync_refused",
-                format!(
-                    "the last fetch brought {} invalid change files; nothing was merged and local \
-                     data is safe. Ask the human to run \"matyan doctor\".",
-                    r.files.len()
-                ),
+                crate::compact::sync_refused_line(r.files.len()),
             ));
         }
         if self.stale {
-            let n = self.pending + self.unpushed;
-            let when = match self.last_fetch_age_ms {
-                Some(ms) => format!("last fetch {} ago", crate::ops::format_dur(ms)),
-                None => "no fetch yet".to_string(),
-            };
             out.push(state_notice(
                 "sync_stale",
-                format!("{when}; {n} local changes not pushed. Call sync when convenient."),
+                crate::compact::sync_stale_line(
+                    self.last_fetch_age_ms,
+                    self.pending + self.unpushed,
+                ),
             ));
         }
         out
@@ -111,7 +105,12 @@ impl SyncState {
     }
 }
 
-fn state_notice(kind: &str, message: String) -> Notice {
+/// A state notice from its whole line (`! <kind>: <message>`).
+fn state_notice(kind: &str, line: String) -> Notice {
+    let message = line
+        .strip_prefix(&format!("! {kind}: "))
+        .unwrap_or(&line)
+        .to_string();
     Notice {
         kind: kind.into(),
         subject: None,

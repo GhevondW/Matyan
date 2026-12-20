@@ -3,10 +3,7 @@
 //! too), and assembles notices; a [`Backend`] runs the operations on a project and keeps the
 //! session's state. [`crate::EngineBackend`] implements it on `matyan-engine`.
 
-use std::collections::BTreeSet;
-
 use matyan_engine::Error;
-use matyan_engine::dto::ConflictDto;
 use matyan_engine::ops::{
     AskResult, ClaimResult, CreateResult, HandoffResult, NextClaimResult, ReleaseResult,
     UpdateResult,
@@ -32,8 +29,14 @@ pub struct ProjectStatus {
 pub struct SyncStale {
     /// `None`: there never was a fetch.
     pub last_fetch_age_s: Option<u64>,
+    /// Local changes not pushed: pending and committed but unpushed.
     pub unpushed: usize,
 }
+
+pub use matyan_engine::SyncReport;
+/// What a response body showed (it counts as delivered, mcp.md section 4.5): the engine's
+/// [`matyan_engine::compact::Shown`], which the CLI's `--compact` uses too.
+pub use matyan_engine::compact::Shown;
 
 /// One notice line, `! <kind>...`, with its kind (for the order of mcp.md section 4.5).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,38 +45,11 @@ pub struct NoticeLine {
     pub line: String,
 }
 
-/// What a response body showed: the conflicts (unresolved, as C-lines) and the answered asks
-/// (as Q-lines). They count as delivered notices (mcp.md section 4.5).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Shown {
-    pub conflicts: BTreeSet<String>,
-    /// Ask op IDs.
-    pub answered: BTreeSet<String>,
-}
-
 /// `next`, with or without `claim`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum NextReply {
     List(NextResult),
     Claimed(Box<NextClaimResult>),
-}
-
-/// What `sync` did (mcp.md section 5.12).
-#[derive(Debug, Clone, PartialEq)]
-pub enum SyncReport {
-    /// The project's data lives in a `dir:` location: there is nothing to sync.
-    DirData,
-    NoRemote {
-        committed: usize,
-    },
-    Synced {
-        committed: usize,
-        pushed: bool,
-        received: usize,
-        received_tickets: usize,
-        /// All new conflicts in the project.
-        new_conflicts: Vec<ConflictDto>,
-    },
 }
 
 /// The project context for the `matyan://context` resource (mcp.md section 7).

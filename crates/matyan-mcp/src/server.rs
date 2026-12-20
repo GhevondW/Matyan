@@ -129,6 +129,16 @@ impl Call {
         }
     }
 
+    /// Whether the call may sync: `sync`, and `claim` or `next` with `claim` (which sync
+    /// first when `sync_before_claim` is on, mcp.md section 3.5).
+    fn may_sync(&self) -> bool {
+        match self {
+            Call::Sync(_) | Call::Claim(_) => true,
+            Call::Next(p) => p.claim(),
+            _ => false,
+        }
+    }
+
     /// `detail: "full"`.
     fn full(&self) -> bool {
         match self {
@@ -147,10 +157,16 @@ impl<B: Backend> Inner<B> {
         let client = self.client_name.clone().or(client_name);
         self.backend.start(client.as_deref());
         let full = call.full();
+        let syncs = call.may_sync();
         // "Now" is read before the operation, as the CLI twins do, so a fresh claim shows its
         // whole lease.
         let now = self.backend.now_ms();
         let result = catch_unwind(AssertUnwindSafe(|| self.run(call)));
+        // A sync (also the one of `sync_before_claim`) may start or end a state notice:
+        // `sync_refused` after a refused fetch, `sync_stale` cleared by a fetch.
+        if syncs && let Ok(s) = self.backend.status() {
+            self.notices.state(&s);
+        }
         let result = match result {
             Ok(r) => r,
             Err(panic) => {

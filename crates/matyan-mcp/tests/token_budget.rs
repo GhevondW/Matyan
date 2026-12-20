@@ -20,13 +20,9 @@ use common::view::*;
 use matyan_engine::ActorEnv;
 use matyan_engine::compact::{self, View};
 use matyan_engine::read::GetResult;
-use matyan_mcp::backend::{NextReply, SyncReport};
+use matyan_mcp::backend::NextReply;
 use matyan_mcp::format::{self, Reply};
 use serde_json::json;
-
-/// Examples whose rendering differs from the spec (see `examples.rs`); their budget is still
-/// checked, their stated size is not.
-const KNOWN_COMPACT_DEVIATIONS: &[&str] = &["get_conflict"];
 
 // --------------------------------------------------------------- examples
 
@@ -48,13 +44,11 @@ fn every_example_is_within_its_budget() {
             row.budget
         };
         writeln!(table, "{:<14} {measured:>6}  {budget:>6}", e.name).unwrap();
-        if !KNOWN_COMPACT_DEVIATIONS.contains(&e.name.as_str()) {
-            assert_eq!(
-                measured, e.tokens,
-                "{}: the spec states ~{} tokens",
-                e.name, e.tokens
-            );
-        }
+        assert_eq!(
+            measured, e.tokens,
+            "{}: the spec states ~{} tokens",
+            e.name, e.tokens
+        );
         if measured > budget {
             over.push(format!("{}: {measured} > {budget}", e.name));
         }
@@ -317,6 +311,12 @@ fn measured() -> Vec<(&'static str, String)> {
             &conflict(1),
         ))))),
     ));
+    v.push((
+        "`get` (conflict)",
+        body(Reply::Get(GetResult::Conflict(Box::new(
+            desc_conflict_detail(),
+        )))),
+    ));
     let search = SearchOut {
         query: Some("frobnicator widget".into()),
         total: 999,
@@ -453,13 +453,12 @@ fn measured() -> Vec<(&'static str, String)> {
     ));
     v.push((
         "`sync`",
-        body(Reply::Sync(SyncReport::Synced {
-            committed: 999,
-            pushed: true,
-            received: 9999,
-            received_tickets: 999,
-            new_conflicts: (0..7).map(|i| te::conflict(&conflict(i))).collect(),
-        })),
+        body(Reply::Sync(te::sync_report(
+            999,
+            9999,
+            999,
+            (0..7).map(|i| te::conflict(&conflict(i))).collect(),
+        ))),
     ));
     v.push((
         "an error",
@@ -467,8 +466,8 @@ fn measured() -> Vec<(&'static str, String)> {
             code: "E_CLAIMED",
             message: format!("{} is held by {} (lease 23h59m left)", id(0), actor(5)),
             hint: Some(
-                "call next for other ready work; taking a claim from someone else is the \
-                 human's call (matyan claim --takeover)"
+                "taking a claim from someone else is the human's call (matyan claim \
+                 --takeover); call next for other ready work"
                     .into(),
             ),
             current: None,
@@ -489,6 +488,43 @@ fn measured() -> Vec<(&'static str, String)> {
     ));
     v.push(("notices", notices()));
     v
+}
+
+/// A description conflict at every compact limit: 5 hunks (3 shown), 9 lines per side of 200
+/// characters (6 shown, cut at 60), 30-character actors.
+fn desc_conflict_detail() -> matyan_engine::ConflictDto {
+    let side = |c: char| -> Vec<String> { (0..9).map(|_| c.to_string().repeat(200)).collect() };
+    let c = Conflict {
+        id: "cf-0123456789ab".into(),
+        ticket: id(0),
+        kind: ConflictKind::Desc,
+        candidates: (0..2)
+            .map(|j| Candidate {
+                ours: j == 0,
+                value: None,
+                deletes: false,
+                actor: actor(40 + j),
+                time_ms: ex::now(),
+            })
+            .collect(),
+        standing: None,
+        resolved_by: None,
+    };
+    te::conflict_with(
+        &c,
+        matyan_engine::ConflictDetail {
+            deleted: false,
+            hunks: (0..5)
+                .map(|i| matyan_engine::HunkDto {
+                    line: 10_000 + i,
+                    base: side('o'),
+                    sides: vec![side('a'), side('b')],
+                })
+                .collect(),
+            revision_note: Some(format!("rev:{}", "f".repeat(32))),
+            texts: vec![],
+        },
+    )
 }
 
 /// Ten notices, one of each kind, at their worst.
@@ -543,26 +579,10 @@ fn notices() -> String {
     lines.join("\n")
 }
 
-/// Caps that the worst case of mcp.md section 9's own definition ("the counts and cuts of
-/// sections 4.3 and 5, for titles of up to 80 characters and actor IDs of up to 30") exceeds,
-/// with the cap proposed to the human instead. The spec's numbers assume shorter lines: 20
-/// T-lines with 80-character titles are at least 491 tokens with no flags at all, 100 of them
-/// at least 2,433; a Q-line at its 300-character cut is ~100 tokens and a C-line with 3
-/// candidates at the 60-character value cut ~100. The test still fails if a response grows past
-/// the proposed cap.
-const OVER_SPEC_CAP: &[(&str, usize)] = &[
-    ("`next` (list of 3)", 650),
-    ("`get` (ticket)", 1800),
-    ("`search` (3 results)", 3900),
-    ("`resume`", 3700),
-    ("`sync`", 550),
-    ("`E_STALE` (error + G-block)", 1850),
-];
-
 #[test]
 fn compact_responses_stay_within_their_caps() {
     let rows = spec::budgets();
-    let mut table = String::from("\nresponse                       worst  spec cap  proposed\n");
+    let mut table = String::from("\nresponse                       worst  spec cap\n");
     let mut over = Vec::new();
     for (label, text) in measured() {
         let row = &rows[label];
@@ -572,15 +592,9 @@ fn compact_responses_stay_within_their_caps() {
         } else {
             row.cap
         };
-        let proposed = OVER_SPEC_CAP
-            .iter()
-            .find(|(l, _)| *l == label)
-            .map(|(_, p)| *p);
-        let shown = proposed.map_or_else(String::new, |p| p.to_string());
-        writeln!(table, "{label:<30} {t:>6}  {cap:>8}  {shown:>8}").unwrap();
-        let allowed = proposed.unwrap_or(cap);
-        if t > allowed {
-            over.push(format!("{label}: {t} > {allowed}"));
+        writeln!(table, "{label:<30} {t:>6}  {cap:>8}").unwrap();
+        if t > cap {
+            over.push(format!("{label}: {t} > {cap}"));
         }
     }
     println!("{table}");

@@ -168,8 +168,6 @@ pub(crate) struct Save {
     pub ticket: String,
     pub lines: Vec<String>,
     pub update: TicketUpdate,
-    /// The changes the backend writes for it (one, unless it has to split the update).
-    pub changes: usize,
 }
 
 /// The confirmation of `M`, `O` or `T` in the inbox (ui.md section 6.5).
@@ -792,14 +790,7 @@ pub(crate) fn render<B: UiBackend>(app: &App<B>, buf: &mut Buffer, area: Rect) {
         Overlay::Answer(a) => render_answer(app, buf, area, a),
         Overlay::Form(f) => render_form(app, buf, area, f),
         Overlay::Save(s) => {
-            let mut lines = vec![if s.changes <= 1 {
-                "One change will be written:".to_string()
-            } else {
-                format!(
-                    "{} changes will be written (one per kind of choice):",
-                    s.changes
-                )
-            }];
+            let mut lines = vec!["One change will be written:".to_string()];
             lines.extend(s.lines.iter().map(|l| format!("  {l}")));
             lines.push("It is current here at once, and on other machines after sync.".into());
             lines.push(String::new());

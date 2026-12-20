@@ -19,7 +19,7 @@ use matyan_engine::read::{
     SearchResult,
 };
 use matyan_engine::{
-    ActorEnv, Engine, Error, ErrorCode, OpenOptions, SessionState, actor, compact,
+    ActorEnv, Engine, Error, OpenOptions, Resolve, SessionState, SyncOptions, actor, compact,
 };
 
 use crate::backend::*;
@@ -216,12 +216,21 @@ impl Backend for EngineBackend {
 
     fn status(&mut self) -> Result<ProjectStatus, Error> {
         let e = self.open()?;
+        // The sync state is cheap (no refresh, no lock; git is asked only when the refs moved);
+        // if git can't answer, the sync notices wait for the next call.
+        let sync = e.sync_state().ok();
         Ok(ProjectStatus {
             project: e.project().to_string(),
             manifest_dir: e.locations().manifest_dir.display().to_string(),
             trusted: e.is_trusted(),
-            sync_refused: None,
-            sync_stale: None,
+            sync_refused: sync
+                .as_ref()
+                .and_then(|s| s.refused.as_ref())
+                .map(|r| r.files.len()),
+            sync_stale: sync.as_ref().filter(|s| s.stale).map(|s| SyncStale {
+                last_fetch_age_s: s.last_fetch_age_ms.map(|ms| ms / 1000),
+                unpushed: (s.pending + s.unpushed) as usize,
+            }),
         })
     }
 
@@ -370,6 +379,21 @@ impl Backend for EngineBackend {
                 )
             })
         };
+        let choice = p
+            .choice
+            .map(|c| matyan_engine::Choice::parse(c.as_str()))
+            .transpose()?;
+        // Every conflict of `resolve` with the call's choice and pick, as one change.
+        let resolutions = p
+            .resolve
+            .iter()
+            .flatten()
+            .map(|cf| Resolve {
+                conflict: cf.clone(),
+                choice,
+                pick: p.pick.clone(),
+            })
+            .collect();
         let req = UpdateRequest {
             id: p.id.clone(),
             title: p.title.clone(),
@@ -383,24 +407,16 @@ impl Backend for EngineBackend {
             links: set_edits(&p.links),
             fields: p.fields.clone().unwrap_or_default(),
             description,
-            resolve: p.resolve.clone().unwrap_or_default(),
-            choice: p
-                .choice
-                .map(|c| matyan_engine::Choice::parse(c.as_str()))
-                .transpose()?,
-            pick: p.pick.clone(),
+            resolutions,
             guards: guards(&p.if_rev, &p.if_status),
+            ..UpdateRequest::default()
         };
         let r = self.open()?.update(&req)?;
         if let Some(t) = &r.ticket {
             self.record_write(&r.write, t);
             // The session's own description write is its new base (mcp.md section 3.6).
-            if req.description.is_some()
-                && r.write.change.is_some()
-                && let Some(e) = self.engine.as_mut()
-                && let Ok(full) = e.ticket(&t.id)
-            {
-                self.record_full(&full);
+            if let Some(head) = &r.desc_head {
+                self.session.record_desc_base(&t.id, Some(head));
             }
         } else if let Some(id) = &r.write.ticket
             && r.write.change.is_some()
@@ -446,10 +462,18 @@ impl Backend for EngineBackend {
             self.session.model = Some(m.chars().take(64).collect());
         }
         let e = self.open()?;
-        e.resume(&ResumeQuery {
+        let r = e.resume(&ResumeQuery {
             limit: p.limit(),
             context: p.context(),
-        })
+            full: p.detail().is_full(),
+        })?;
+        // Full detail shows the descriptions: their heads become this session's bases.
+        for h in &r.held {
+            if let Some(t) = &h.full {
+                self.record_full(t);
+            }
+        }
+        Ok(r)
     }
 
     fn ask_human(&mut self, p: &AskParams) -> Result<AskResult, Error> {
@@ -468,16 +492,14 @@ impl Backend for EngineBackend {
         Ok(r)
     }
 
-    fn sync(&mut self, _p: &SyncParams) -> Result<SyncReport, Error> {
+    fn sync(&mut self, p: &SyncParams) -> Result<SyncReport, Error> {
         let e = self.open()?;
-        if e.data_string().starts_with("dir:") {
-            return Ok(SyncReport::DirData);
-        }
-        // The engine's sync (commit, fetch, merge, push) is milestone M3 (T-0055).
-        Err(Error::new(
-            ErrorCode::Arg,
-            "sync is not implemented yet (milestone M3)",
-        ))
+        let r = e.sync(&SyncOptions {
+            push: p.push(),
+            ..SyncOptions::default()
+        })?;
+        // A claim the sync overturned is reported by the `claim_lost` notice.
+        Ok(r)
     }
 
     fn notices(&mut self, shown: &Shown) -> Vec<NoticeLine> {
@@ -487,9 +509,12 @@ impl Backend for EngineBackend {
         self.session
             .record_delivered(shown.conflicts.iter().map(String::as_str));
         self.session.answered.extend(shown.answered.iter().cloned());
+        // `sync_refused` is a state notice (mcp.md section 4.5): the server sends it from the
+        // project's state, once, not as the warning of each refused sync.
         let mut out: Vec<NoticeLine> = e
             .take_warnings()
             .iter()
+            .filter(|w| w.kind != "sync_refused")
             .map(|w| NoticeLine {
                 kind: w.kind.clone(),
                 line: warning_line(w),

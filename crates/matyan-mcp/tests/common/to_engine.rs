@@ -213,6 +213,16 @@ pub fn conflict(c: &Conflict) -> ConflictDto {
             actor: a.clone(),
             choice: Some("keep".into()),
         }),
+        now: None,
+        detail: None,
+    }
+}
+
+/// A conflict as `get` reads it, with its detail.
+pub fn conflict_with(c: &Conflict, detail: matyan_engine::ConflictDetail) -> ConflictDto {
+    ConflictDto {
+        detail: Some(Box::new(detail)),
+        ..conflict(c)
     }
 }
 
@@ -364,6 +374,7 @@ pub fn update(r: &UpdateOut) -> UpdateResult {
     UpdateResult {
         write: w,
         ticket: None,
+        desc_head: None,
     }
 }
 
@@ -404,6 +415,7 @@ pub fn resume(r: &ResumeOut, actor: &str, model: Option<&str>, now: u64) -> Resu
                     c.expires_ms = now + left_s * 1000;
                 }
                 HeldTicket {
+                    full: None,
                     ticket: t,
                     claim_state: state.into(),
                     claim_actor: by,
@@ -538,5 +550,28 @@ pub fn notice(n: &Notice) -> matyan_engine::Notice {
             ask: None,
         },
         Notice::Line { .. } => panic!("a whole line is not an engine notice"),
+    }
+}
+
+/// A sync report: committed and pushed, received changes on tickets, new conflicts.
+pub fn sync_report(
+    committed: usize,
+    received: usize,
+    tickets: usize,
+    new_conflicts: Vec<ConflictDto>,
+) -> matyan_engine::SyncReport {
+    matyan_engine::SyncReport {
+        mode: "branch".into(),
+        committed,
+        pushed: committed,
+        push: Some("fast_forward".into()),
+        push_requested: true,
+        received,
+        received_tickets: (0..tickets).map(|i| format!("mt-t{i:04}")).collect(),
+        new_conflicts,
+        remote: Some("origin".into()),
+        branch: Some("matyan-data".into()),
+        attempts: 1,
+        ..Default::default()
     }
 }

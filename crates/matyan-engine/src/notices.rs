@@ -59,6 +59,70 @@ pub struct SessionState {
     pub desc_bases: BTreeMap<String, Option<String>>,
     /// The model given to `resume`, if any.
     pub model: Option<String>,
+    /// Notices beyond the 10 a response sends, held for the next one (mcp.md 4.5). The MCP
+    /// server holds them in memory; the CLI keeps them here.
+    #[serde(default)]
+    pub held: Vec<HeldNotice>,
+    /// The state notices sent, by kind, with the state they were sent for (mcp.md 4.5: sent
+    /// once when the state starts or changes).
+    #[serde(default)]
+    pub states_sent: BTreeMap<String, String>,
+}
+
+/// The notice kinds of mcp.md 4.5, in the order a response sends them. Other kinds (engine
+/// warnings such as `clock_skew`) come after them, in arrival order.
+pub const NOTICE_ORDER: [&str; 10] = [
+    "untrusted",
+    "sync_refused",
+    "claim_lost",
+    "lease_expired",
+    "conflict",
+    "changed",
+    "answered",
+    "view_rejected",
+    "sync_failed",
+    "sync_stale",
+];
+
+/// At most this many notices per response (mcp.md 4.5).
+pub const NOTICES_PER_RESPONSE: usize = 10;
+
+/// The position of a notice kind in [`NOTICE_ORDER`]; other kinds after them.
+pub fn notice_rank(kind: &str) -> usize {
+    NOTICE_ORDER
+        .iter()
+        .position(|k| *k == kind)
+        .unwrap_or(NOTICE_ORDER.len())
+}
+
+/// A notice line waiting to be sent, with its kind (for the order).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeldNotice {
+    pub kind: String,
+    pub line: String,
+}
+
+/// The notice lines of one response (mcp.md 4.5): `pending` in table order (stable within a
+/// kind), at most 10, then `! more: <n> notices held for the next call` when more are queued.
+/// Returns the lines to send and the notices held for the next response.
+pub fn arrange_notices(mut pending: Vec<HeldNotice>) -> (Vec<String>, Vec<HeldNotice>) {
+    pending.sort_by_key(|n| notice_rank(&n.kind));
+    let held = pending.split_off(pending.len().min(NOTICES_PER_RESPONSE));
+    let mut lines: Vec<String> = pending.into_iter().map(|n| n.line).collect();
+    if !held.is_empty() {
+        lines.push(crate::compact::notices_held_line(held.len()));
+    }
+    (lines, held)
+}
+
+/// A state notice that applies now (mcp.md 4.5): `untrusted`, `sync_refused` or `sync_stale`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StateNotice {
+    pub kind: String,
+    /// What the state is; the notice is sent again when this changes.
+    pub state: String,
+    /// The whole line, `! <kind>: ...`.
+    pub line: String,
 }
 
 impl SessionState {
@@ -105,6 +169,28 @@ impl SessionState {
     /// Marks conflicts as delivered (shown in a response body).
     pub fn record_delivered<'a>(&mut self, ids: impl IntoIterator<Item = &'a str>) {
         self.delivered.extend(ids.into_iter().map(str::to_string));
+    }
+
+    /// Whether a state notice is due (mcp.md 4.5): its state started or changed since it was
+    /// last sent. `sync_stale` is sent once per session. Records it as sent.
+    pub fn state_due(&mut self, n: &StateNotice) -> bool {
+        let due = match self.states_sent.get(&n.kind) {
+            None => true,
+            Some(_) if n.kind == "sync_stale" => false,
+            Some(prev) => *prev != n.state,
+        };
+        if due {
+            self.states_sent.insert(n.kind.clone(), n.state.clone());
+        }
+        due
+    }
+
+    /// Clears the record of a state notice whose state ended (so it is sent again when it
+    /// starts again). `sync_stale` stays sent for the session.
+    pub fn state_ended(&mut self, kind: &str) {
+        if kind != "sync_stale" {
+            self.states_sent.remove(kind);
+        }
     }
 
     /// The base for a full description replacement (mcp.md 3.6): the head this session last saw,
@@ -156,6 +242,41 @@ impl Notice {
 }
 
 impl Engine {
+    /// The state notices of mcp.md 4.5 that apply now: `untrusted`, then those of
+    /// [`crate::SyncState::notices`] (`sync_refused`, `sync_stale`). Cheap: no refresh, no
+    /// lock.
+    pub fn state_notices(&mut self) -> Result<Vec<StateNotice>> {
+        let mut out = Vec::new();
+        if !self.is_trusted() {
+            let project = self.project().to_string();
+            let dir = self.locations().manifest_dir.display().to_string();
+            out.push(StateNotice {
+                kind: "untrusted".into(),
+                line: crate::compact::untrusted_line(&project, &dir),
+                state: format!("{project}\n{dir}"),
+            });
+        }
+        let sync = self.sync_state()?;
+        if let Some(r) = &sync.refused {
+            out.push(StateNotice {
+                kind: "sync_refused".into(),
+                state: format!("{} {}", r.commit, r.files.len()),
+                line: crate::compact::sync_refused_line(r.files.len()),
+            });
+        }
+        if sync.stale {
+            out.push(StateNotice {
+                kind: "sync_stale".into(),
+                state: String::new(),
+                line: crate::compact::sync_stale_line(
+                    sync.last_fetch_age_ms,
+                    sync.pending + sync.unpushed,
+                ),
+            });
+        }
+        Ok(out)
+    }
+
     /// The event notices for `session` since it last looked; updates `session`. The first call
     /// of a new session (`last_seq == 0`) only records where it starts. Call it after the
     /// operation's refresh (for example right after the tool call).

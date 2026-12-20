@@ -31,6 +31,10 @@ pub struct RepoOptions {
     /// The machine name, for the fallback identity `matyan <matyan@<machine>.invalid>`
     /// used when git has no `user.name` or `user.email`.
     pub machine: String,
+    /// The working directory of every command: where a relative local remote URL (`git
+    /// remote add origin ../remote.git`) resolves, as it does for the user's own git (the
+    /// code repo's top level in branch mode). `None` runs in the git dir.
+    pub work_dir: Option<PathBuf>,
 }
 
 impl RepoOptions {
@@ -42,7 +46,14 @@ impl RepoOptions {
             local_timeout: DEFAULT_LOCAL_TIMEOUT,
             network_timeout: DEFAULT_NETWORK_TIMEOUT,
             machine: "localhost".to_string(),
+            work_dir: None,
         }
+    }
+
+    /// Sets [`RepoOptions::work_dir`].
+    pub fn work_dir(mut self, dir: Option<PathBuf>) -> RepoOptions {
+        self.work_dir = dir;
+        self
     }
 
     /// Sets [`RepoOptions::interactive`].
@@ -538,7 +549,13 @@ impl GitCommand<'_> {
             extra_config,
             args: self.args,
             env,
-            cwd: Some(repo.git_dir.clone()),
+            cwd: Some(
+                repo.opts
+                    .work_dir
+                    .clone()
+                    .filter(|d| d.is_dir())
+                    .unwrap_or_else(|| repo.git_dir.clone()),
+            ),
             stdin: self.stdin,
             timeout,
             own_process_group: !repo.opts.interactive,
