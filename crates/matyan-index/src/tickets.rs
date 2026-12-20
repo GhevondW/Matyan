@@ -3,9 +3,11 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use matyan_core::canonical;
+use matyan_core::query::ask_order;
 use matyan_core::state::{Answer, Candidate, FieldValue};
 use matyan_core::{
-    Ask, ChangeRecord, Conflict, ConflictKind, OpId, ProjectState, TicketId, TicketState,
+    Ask, ChangeRecord, Conflict, ConflictKind, OpId, ProjectState, ReplicaId, TicketId,
+    TicketState,
 };
 use rusqlite::{OptionalExtension, Row, params};
 use serde_json::Value;
@@ -411,8 +413,8 @@ impl Index {
             ix.conn.execute("DELETE FROM asks", [])?;
             let mut insert_ask = ix.conn.prepare_cached(
                 "INSERT INTO asks (op_id, question, options, ticket, actor_id, hlc_wall, \
-                 hlc_counter, answer, answer_op, answer_actor, answer_wall, answer_counter) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                 hlc_counter, answer, answer_op, answer_actor, answer_wall, answer_counter, \
+                 replica) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
             )?;
             for ask in project.asks.values() {
                 let a = ask.answer.as_ref();
@@ -429,6 +431,7 @@ impl Index {
                     a.map(|a| a.actor.as_str()),
                     a.map(|a| sql_int(a.hlc.wall_ms)),
                     a.map(|a| i64::from(a.hlc.counter)),
+                    ask.replica.as_ref().map(|r| r.as_str()),
                 ])?;
             }
             if old.config("statuses") != project.config("statuses")
@@ -493,13 +496,16 @@ impl Index {
         })
     }
 
-    /// The asks, in HLC order; only the unanswered ones if `unanswered_only`.
+    /// The asks, in the total order of format.md section 6 (`query::ask_order`: HLC, replica,
+    /// change ID, numeric op index); only the unanswered ones if `unanswered_only`. The order is
+    /// applied here rather than in SQL, where op IDs would sort as text (`/10` before `/2`).
     pub fn asks(&self, unanswered_only: bool) -> Result<Vec<Ask>> {
-        self.conn
+        let mut asks: Vec<Ask> = self
+            .conn
             .prepare_cached(
                 "SELECT op_id, question, options, ticket, actor_id, hlc_wall, hlc_counter, \
-                 answer, answer_op, answer_actor, answer_wall, answer_counter FROM asks \
-                 WHERE (?1 = 0 OR answer_op IS NULL) ORDER BY hlc_wall, hlc_counter, op_id",
+                 answer, answer_op, answer_actor, answer_wall, answer_counter, replica FROM asks \
+                 WHERE (?1 = 0 OR answer_op IS NULL)",
             )?
             .query_and_then([unanswered_only], |r| -> Result<Ask> {
                 let answer = match r.get::<_, Option<String>>(8)? {
@@ -524,10 +530,16 @@ impl Index {
                         .transpose()?,
                     actor: r.get(4)?,
                     hlc: hlc_from(r.get(5)?, r.get(6)?),
+                    replica: r
+                        .get::<_, Option<String>>(12)?
+                        .map(|s| ReplicaId::parse(&s).map_err(bad))
+                        .transpose()?,
                     answer,
                 })
             })?
-            .collect()
+            .collect::<Result<_>>()?;
+        asks.sort_by(|a, b| ask_order(a).cmp(&ask_order(b)));
+        Ok(asks)
     }
 
     /// The status-to-category map from the stored `statuses` and `default_status` settings.

@@ -110,6 +110,7 @@ pub fn fold_project_refs(changes: &[&ChangeRecord]) -> ProjectState {
                         Ask {
                             id: op_id(),
                             hlc,
+                            replica: Some(rec.change.replica.clone()),
                             actor: actor.clone(),
                             question: question.clone(),
                             options: options.clone(),

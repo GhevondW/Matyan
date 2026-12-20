@@ -13,7 +13,7 @@ use serde_json::Value;
 
 use crate::fold::hashed_id;
 use crate::ids::{self, OpId, TicketId};
-use crate::state::{ConflictKind, OpOrderKey, ProjectState, State, TicketState};
+use crate::state::{Ask, ConflictKind, OpOrderKey, ProjectState, State, TicketState};
 
 // ------------------------------------------------------------- section 9
 
@@ -449,8 +449,7 @@ fn strongly_connected(graph: &[Vec<usize>]) -> Vec<Vec<usize>> {
 /// The inbox (format.md 8.9).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Inbox {
-    /// Unanswered asks, by HLC and then op ID (see [`inbox`]). That is not quite the total order
-    /// of section 6, which the query vectors use.
+    /// Unanswered asks, in the total order of section 6 (see [`inbox`]).
     pub asks: Vec<OpId>,
     /// Unresolved conflicts except kind `claim`, of tickets that exist (deleted or not), and
     /// cycle conflicts; sorted by ID.
@@ -459,13 +458,16 @@ pub struct Inbox {
     pub review: Vec<TicketId>,
 }
 
+/// The sort key of an ask in the total order of format.md section 6: HLC, replica, then the op ID,
+/// whose order is change ID, then numeric op index.
+pub fn ask_order(a: &Ask) -> (crate::hlc::Hlc, &str, &OpId) {
+    (a.hlc, a.replica.as_ref().map_or("", |r| r.as_str()), &a.id)
+}
+
 /// The inbox. It doesn't depend on time in version 1.
 ///
-/// Asks are ordered by HLC, then op ID. The query vectors want the total order of section 6
-/// (HLC, replica, change ID, op index), but the state does not keep an ask's replica, so two
-/// asks with the same HLC from different replicas sort by change ID instead of by replica. That
-/// is a known deviation (`tests/review_part2.rs`, ignored test): fixing it needs the replica in
-/// `state::Ask` and in the index's `asks` table.
+/// Unanswered asks are in the total order of format.md section 6: HLC, replica, change ID,
+/// then op index ([`ask_order`]).
 pub fn inbox(state: &State, settings: &Settings) -> Inbox {
     let mut asks: Vec<_> = state
         .project
@@ -473,7 +475,7 @@ pub fn inbox(state: &State, settings: &Settings) -> Inbox {
         .values()
         .filter(|a| a.answer.is_none())
         .collect();
-    asks.sort_by(|a, b| (a.hlc, &a.id).cmp(&(b.hlc, &b.id)));
+    asks.sort_by(|a, b| ask_order(a).cmp(&ask_order(b)));
     let mut conflicts: BTreeSet<String> = BTreeSet::new();
     let mut review = Vec::new();
     for t in state.tickets.values().filter(|t| t.exists) {

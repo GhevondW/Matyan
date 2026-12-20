@@ -306,6 +306,11 @@ pub struct Answer {
 pub struct Ask {
     pub id: OpId,
     pub hlc: Hlc,
+    /// The replica that wrote the ask: with `hlc` and `id` it gives the total order of
+    /// format.md section 6, which the inbox lists asks in. `None` only in states built before
+    /// it was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replica: Option<ReplicaId>,
     pub actor: String,
     pub question: String,
     pub options: Vec<String>,

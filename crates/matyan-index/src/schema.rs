@@ -3,7 +3,7 @@
 /// The version of the tables below. Any change to them bumps it. The fold's version is stored
 /// next to it (`meta.fold_version`); together they are the index's version (runtime.md
 /// section 7: "`schema_version` covers both the tables and the fold code").
-pub const SCHEMA_VERSION: i64 = 1;
+pub const SCHEMA_VERSION: i64 = 2;
 
 /// The tables, created in one go by a build or rebuild.
 ///
@@ -153,6 +153,7 @@ CREATE TABLE config (
 
 CREATE TABLE asks (
     op_id          TEXT PRIMARY KEY,
+    replica        TEXT,
     question       TEXT NOT NULL,
     options        TEXT NOT NULL,
     ticket         TEXT,

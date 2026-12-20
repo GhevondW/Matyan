@@ -234,6 +234,7 @@ pub fn mini_project_fold(changes: &[ChangeRecord]) -> ProjectState {
                         Ask {
                             id: op_id,
                             hlc: rec.change.hlc,
+                            replica: Some(rec.change.replica.clone()),
                             actor: rec.change.actor.id(),
                             question: question.clone(),
                             options: options.clone(),

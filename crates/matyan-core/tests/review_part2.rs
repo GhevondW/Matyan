@@ -41,7 +41,6 @@ fn ask_change(replica: &str, hlc: Hlc, question: &str) -> ChangeRecord {
 /// Ignored until the fix lands: `state::Ask` keeps no replica (and neither does the index's
 /// `asks` table), so `query::inbox` sorts such asks by change ID. See the review report.
 #[test]
-#[ignore = "needs the ask's replica in state::Ask and in matyan-index's asks table"]
 fn inbox_asks_with_one_hlc_sort_by_replica() {
     let hlc = Hlc::new(BASE_MS, 0);
     // Find questions for which bravo's change ID sorts before alpha's.
