@@ -449,7 +449,8 @@ fn strongly_connected(graph: &[Vec<usize>]) -> Vec<Vec<usize>> {
 /// The inbox (format.md 8.9).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Inbox {
-    /// Unanswered asks, in total order.
+    /// Unanswered asks, by HLC and then op ID (see [`inbox`]). That is not quite the total order
+    /// of section 6, which the query vectors use.
     pub asks: Vec<OpId>,
     /// Unresolved conflicts except kind `claim`, of tickets that exist (deleted or not), and
     /// cycle conflicts; sorted by ID.
@@ -460,8 +461,11 @@ pub struct Inbox {
 
 /// The inbox. It doesn't depend on time in version 1.
 ///
-/// Asks are ordered by HLC, then op ID: the state does not keep an ask's replica, so two asks
-/// with the same HLC from different replicas sort by change ID instead of by replica.
+/// Asks are ordered by HLC, then op ID. The query vectors want the total order of section 6
+/// (HLC, replica, change ID, op index), but the state does not keep an ask's replica, so two
+/// asks with the same HLC from different replicas sort by change ID instead of by replica. That
+/// is a known deviation (`tests/review_part2.rs`, ignored test): fixing it needs the replica in
+/// `state::Ask` and in the index's `asks` table.
 pub fn inbox(state: &State, settings: &Settings) -> Inbox {
     let mut asks: Vec<_> = state
         .project
