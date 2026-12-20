@@ -57,6 +57,12 @@ pub struct FakeBackend {
     pub dirty: bool,
     /// The next write fails with this error.
     pub fail_next: Option<UiError>,
+    /// Every refresh fails with this error while it is set.
+    pub fail_refresh: Option<UiError>,
+    /// Every snapshot fails with this error while it is set.
+    pub fail_snapshot: Option<UiError>,
+    /// Every read of one ticket fails with this error while it is set.
+    pub fail_ticket: Option<UiError>,
     pub projects: Vec<KnownProject>,
     pub switched: Vec<String>,
     /// The HLC and time used for writes.
@@ -94,6 +100,9 @@ impl Default for FakeBackend {
             writes: Vec::new(),
             dirty: false,
             fail_next: None,
+            fail_refresh: None,
+            fail_snapshot: None,
+            fail_ticket: None,
             projects: Vec::new(),
             switched: Vec::new(),
             clock: Hlc::new(1_798_000_000_000, 0),
@@ -205,10 +214,16 @@ impl UiBackend for FakeBackend {
     }
 
     fn refresh(&mut self) -> Result<bool, UiError> {
+        if let Some(e) = &self.fail_refresh {
+            return Err(e.clone());
+        }
         Ok(std::mem::take(&mut self.dirty))
     }
 
     fn snapshot(&mut self) -> Result<Snapshot, UiError> {
+        if let Some(e) = &self.fail_snapshot {
+            return Err(e.clone());
+        }
         let mut tickets: Vec<(usize, crate::model::TicketSummary)> = self
             .tickets
             .iter()
@@ -263,6 +278,9 @@ impl UiBackend for FakeBackend {
     }
 
     fn ticket(&mut self, id: &str) -> Result<TicketDetail, UiError> {
+        if let Some(e) = &self.fail_ticket {
+            return Err(e.clone());
+        }
         let mut t = self
             .tickets
             .iter()

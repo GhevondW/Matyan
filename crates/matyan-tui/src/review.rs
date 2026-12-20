@@ -17,9 +17,28 @@ use crate::keys::{self, ch};
 use crate::model::{ConflictInfo, ConflictKind, TicketDetail};
 use crate::text;
 
-/// The label of candidate `i`: `a`, `b`, ...
+/// The label of candidate `i`: `a`, `b`, ... `z`. Only the first [`PICKABLE`] candidates
+/// have a one-letter label, which is what a pick carries ([`ResolveChoice::Pick`]).
 pub fn label(i: usize) -> char {
     (b'a' + (i.min(25) as u8)) as char
+}
+
+/// How many candidates a pick can name: `a` to `z`.
+pub const PICKABLE: usize = 26;
+
+/// The label of candidate `i` as the engine writes it (`a` ... `z`, `aa`, `ab`, ...), for the
+/// screens.
+pub fn label_text(i: usize) -> String {
+    let mut n = i;
+    let mut s = Vec::new();
+    loop {
+        s.push((b'a' + (n % 26) as u8) as char);
+        if n < 26 {
+            break;
+        }
+        n = n / 26 - 1;
+    }
+    s.iter().rev().collect()
 }
 
 /// The index of a candidate label.
@@ -176,8 +195,10 @@ impl ReviewState {
     }
 
     /// A refresh brought a new version of the ticket. Staged rows whose conflict changed or
-    /// went away are marked and cleared (ui.md section 6.4). Returns the toasts.
-    pub fn update(&mut self, new: TicketDetail) -> Vec<String> {
+    /// went away are marked and cleared (ui.md section 6.4). Returns the toasts. `own` is true
+    /// after this app's own write: a conflict that went away was resolved by that write, not
+    /// elsewhere.
+    pub fn update(&mut self, new: TicketDetail, own: bool) -> Vec<String> {
         let mut notes = Vec::new();
         let selected = self.row().map(|r| r.c.id.clone());
         let mut rows = Vec::new();
@@ -202,7 +223,7 @@ impl ReviewState {
             rows.push(row);
         }
         for old in &self.rows {
-            if old.staged.is_some() && !new.conflicts.iter().any(|c| c.id == old.c.id) {
+            if !own && old.staged.is_some() && !new.conflicts.iter().any(|c| c.id == old.c.id) {
                 notes.push(format!(
                     "{} was resolved elsewhere; its choice was cleared",
                     old.c.id
@@ -271,7 +292,7 @@ impl ReviewState {
                             if x.text.as_deref() != now {
                                 ops.push(format!(
                                     "desc: the text of {} ({}, {})",
-                                    label(*i),
+                                    label_text(*i),
                                     side_word(c, *i),
                                     text::count(
                                         x.text.as_deref().unwrap_or("").lines().count(),
@@ -313,6 +334,9 @@ impl ReviewState {
                     ops.push(format!("set {name} = {}", text::json(v)));
                     ResolveChoice::Edit
                 }
+                // Deleting satisfies `edit` for every kind but a claim, which can only be kept
+                // or dismissed (mcp.md section 3.7: `edit` is `E_CHOICE`).
+                Staged::Delete if c.kind == ConflictKind::Claim => ResolveChoice::Keep,
                 Staged::Delete => ResolveChoice::Edit,
                 Staged::Release => {
                     u.release_force = true;
@@ -542,6 +566,13 @@ impl<B: UiBackend> App<B> {
                     }
                 };
                 match pick {
+                    // A pick names its candidate with one letter: past `z` it would name
+                    // another one.
+                    Ok(i) if i >= PICKABLE => self.say(format!(
+                        "candidate {l} has no one-letter label here: use matyan resolve {} --pick {l}",
+                        c.id,
+                        l = label_text(i)
+                    )),
                     Ok(i) => {
                         if c.kind == ConflictKind::Field
                             && c.field.as_deref() == Some("status")
@@ -753,7 +784,20 @@ impl<B: UiBackend> App<B> {
     }
 
     /// The save was confirmed: write one change, then go to the next ticket with conflicts.
-    pub(crate) fn save_review(&mut self, update: TicketUpdate) {
+    pub(crate) fn save_review(&mut self, save: Save) {
+        // The box lists every op that will be written (ui.md section 6.4). A refresh while it
+        // was open can clear a staged choice (a new conflict on its field, a resolution made
+        // elsewhere): then the list is stale, and nothing is written.
+        let current = self
+            .review()
+            .filter(|r| r.ticket == save.ticket)
+            .map(ReviewState::plan);
+        if current.is_none_or(|(u, lines)| u != save.update || lines != save.lines) {
+            return self.say(
+                "the conflicts changed while the save box was open: check the choices, then press w again",
+            );
+        }
+        let update = save.update;
         let ticket = update.id.clone();
         let before = self.review_tickets();
         if !self.write_update(update) {
@@ -866,7 +910,7 @@ fn choice_word(row: &Row) -> String {
             if has_local(c) {
                 side_word(c, *i)
             } else {
-                label(*i).to_string()
+                label_text(*i)
             }
         }
         Some(Staged::Value(_)) | Some(Staged::Text(_)) | Some(Staged::Set(..)) => "edit".into(),
@@ -892,7 +936,7 @@ fn staged_words(row: &Row) -> String {
                     row_name(c),
                     x.value.as_ref().map_or("?".into(), text::value)
                 ),
-                _ => format!("{} ({})", side_word(c, *i), label(*i)),
+                _ => format!("{} ({})", side_word(c, *i), label_text(*i)),
             }
         }
         Some(Staged::Value(v)) => format!("edit (set {} = {})", row_name(c), text::value(v)),
@@ -1173,7 +1217,7 @@ fn render_candidates<B: UiBackend>(
                 lines.push((
                     format!(
                         "{}  {}  {}  {}  {}{tail}",
-                        label(i),
+                        label_text(i),
                         text::pad_min(&sides[i], sw),
                         text::pad_min(&values[i], vw),
                         text::pad_min(&x.actor, 25),
@@ -1412,6 +1456,16 @@ fn app_marker_text(c: &ConflictInfo) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn labels_follow_the_engine() {
+        assert_eq!(label(0), 'a');
+        assert_eq!(label_text(0), "a");
+        assert_eq!(label_text(25), "z");
+        assert_eq!(label_text(26), "aa");
+        assert_eq!(label_text(27), "ab");
+        assert_eq!(label_text(26 + 26 * 26), "aaa");
+    }
 
     #[test]
     fn values_parse_by_field() {

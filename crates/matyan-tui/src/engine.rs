@@ -487,6 +487,10 @@ impl UiBackend for EngineBackend {
     }
 
     fn refresh(&mut self) -> Result<bool, UiError> {
+        // Hand-edited views are ingested by the engine's per-operation step, which a plain
+        // `Engine::refresh` skips: a cheap read runs that step (and the refresh) first. What it
+        // ingests moves the index version.
+        self.engine.project_settings().map_err(err)?;
         let r = self.engine.refresh().map_err(err)?;
         for w in self.engine.take_warnings() {
             if w.kind == "clock_skew" {

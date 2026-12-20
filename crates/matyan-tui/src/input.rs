@@ -24,6 +24,22 @@ impl LineInput {
         self.cursor
     }
 
+    /// Inserts pasted text at the cursor, on one line: line breaks and tabs become spaces,
+    /// other control characters go.
+    pub fn insert_str(&mut self, s: &str) {
+        for c in s.replace("\r\n", "\n").chars() {
+            let c = if matches!(c, '\n' | '\r' | '\t') {
+                ' '
+            } else {
+                c
+            };
+            if !c.is_control() {
+                self.chars.insert(self.cursor, c);
+                self.cursor += 1;
+            }
+        }
+    }
+
     /// Edits the text with a key. Returns whether the key was used.
     pub fn key(&mut self, k: &KeyEvent) -> bool {
         let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
@@ -92,6 +108,30 @@ impl TextArea {
 
     pub fn cursor(&self) -> (usize, usize) {
         (self.row, self.col)
+    }
+
+    /// Inserts pasted text at the cursor: line breaks start new lines, tabs become spaces,
+    /// other control characters go.
+    pub fn insert_str(&mut self, s: &str) {
+        for c in s.replace("\r\n", "\n").chars() {
+            match c {
+                '\n' | '\r' => {
+                    let rest = self.lines[self.row].split_off(self.col);
+                    self.lines.insert(self.row + 1, rest);
+                    self.row += 1;
+                    self.col = 0;
+                }
+                '\t' => {
+                    self.lines[self.row].insert(self.col, ' ');
+                    self.col += 1;
+                }
+                c if c.is_control() => {}
+                c => {
+                    self.lines[self.row].insert(self.col, c);
+                    self.col += 1;
+                }
+            }
+        }
     }
 
     /// Edits the text with a key. Returns whether the key was used.

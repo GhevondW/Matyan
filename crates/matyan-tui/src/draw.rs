@@ -61,10 +61,13 @@ pub fn put(buf: &mut Buffer, x: u16, y: u16, s: &str, w: u16, st: Style) -> u16 
     end - x
 }
 
-/// Fills `w` cells at `(x, y)` with spaces in a style.
+/// Fills `w` cells at `(x, y)` with spaces in a style. The cells are reset first: a box drawn
+/// over the screen must not keep the colors and modifiers (a reversed selection, bold) of what
+/// was under it, which `set_style` alone would merge with its own.
 pub fn fill(buf: &mut Buffer, x: u16, y: u16, w: u16, st: Style) {
     for i in 0..w {
-        if let Some(c) = buf.cell_mut((x + i, y)) {
+        if let Some(c) = buf.cell_mut((x.saturating_add(i), y)) {
+            c.reset();
             c.set_symbol(" ").set_style(st);
         }
     }
