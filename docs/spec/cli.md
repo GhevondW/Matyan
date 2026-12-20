@@ -90,8 +90,8 @@ The codes are those of mcp.md section 6, plus two that only the CLI uses: `E_EXI
 {"ok":false,"notices":[],"error":{"code":"E_CLAIMED","message":"mt-7f3k9 is held by desk/codex#h4n8wr3c (lease 21m left)","hint":"matyan claim mt-7f3k9 --takeover"}}
 ```
 
-- `ok` and `notices` are always present. A notice is `{"kind": ..., "subject": <ID or null>, "message": ...}`; the kinds are those of mcp.md section 4.5, plus `clock_skew`, `remote_rewritten` and `agent_env` (the CLI is writing as an agent because of `MATYAN_AGENT` or `CLAUDECODE`).
-- An `E_STALE` error adds `"current": TicketFull`, the ticket as it is now (mcp.md section 3.9).
+- `ok` and `notices` are always present. A notice is `{"kind": ..., "subject": <ID or null>, "message": ...}`; the kinds are those of mcp.md section 4.5, plus `clock_skew`, `remote_rewritten`, `agent_env` (the CLI is writing as an agent because of `MATYAN_AGENT` or `CLAUDECODE`), `unknown_ticket` (a `Ticket:` trailer that names no ticket `link scan` can link, section 6.23) and `import` (a warning of `import`, section 6.24).
+- An `E_STALE` error adds `"current": TicketFull`, the ticket as it is now (mcp.md section 3.9). An `E_SYNC` or `E_REMOTE_INVALID` error of `sync` adds `"sync": Sync`, the report up to the failure (section 6.18).
 - Each command names its payload keys below. For the twins of MCP tools (section 7), the payload is the tool's structured result.
 - **Stability:** within major version 1 of the CLI, keys are only added, never removed, renamed or retyped. Every key listed here is always present; absent values are `null`, empty lists `[]`. Lists of strings are sorted by byte value unless said otherwise.
 
@@ -146,7 +146,7 @@ The codes are those of mcp.md section 6, plus two that only the CLI uses: `E_EXI
 
 `change` is `null` when nothing needed writing. `items` uses the item forms of the `changed` notice (mcp.md section 4.5). `rev` is the ticket's revision after the write.
 
-**Sync:** the sync report of runtime.md section 10: `{"status": "ok"|"committed_only"|"offline"|"auth"|"rejected"|"push_failed"|"push_refused"|"error", "committed": <n>, "received": <n>, "pushed": <n>, "received_tickets": [<id>], "new_conflicts": [Conflict], "claims_lost": [{"ticket": ..., "actor": ..., "winner": ...}], "rejected": [{"path": ..., "reason": ...}], "warnings": [...], "attempts": <n>, "remote": <name or null>, "branch": <name or null>, "last_fetch": <RFC 3339 or null>, "git_stderr": <string or null>}`.
+**Sync:** the sync report of runtime.md section 10: `{"status": "ok"|"committed_only"|"offline"|"auth"|"rejected"|"push_failed"|"push_refused"|"error", "mode": "branch"|"repo"|"dir", "committed": <n>, "received": <n>, "pushed": <n>, "commit": <commit ID or null>, "head": <commit ID or null>, "push": "created"|"fast_forward"|"up_to_date"|null, "push_requested": <bool>, "received_tickets": [<id>], "new_conflicts": [Conflict], "claims_lost": [{"ticket": ..., "actor": ..., "winner": <actor ID or null>}], "rejected": [{"path": ..., "reason": ..., "detail": ...}], "warnings": [{"kind": ..., "message": ..., "paths": [<string>]}], "attempts": <n>, "remote": <name or null>, "branch": <name or null>, "last_fetch": <RFC 3339 or null>, "git_stderr": <string or null>}`. The warning kinds are listed in runtime.md section 10; `new_conflicts` lists only conflicts that are still unresolved.
 
 **Status:** see section 6.19.
 
@@ -499,9 +499,18 @@ new conflicts (1):
 Review: matyan inbox, or matyan ui --conflicts
 ```
 
+- The human format prints the lines that apply, in this order:
+  - `committed <n> changes (<short commit>)`;
+  - `received <n> changes on <m> tickets from <remote>/<branch>`;
+  - `pushed` when exactly the committed changes were pushed, `pushed <n> changes to <remote>/<branch>` when the push carried others too, `pushed (created <remote>/<branch>)` when it only created the branch, or `not pushed (--no-push)`;
+  - `nothing to commit; up to date` when none of the above applies;
+  - `claim lost: <ticket> held by <actor>; <winner> holds it now` (or `; it is no longer held`) for each lost claim;
+  - the new conflicts, as above;
+  - `warning: <message>` for each warning, with its paths indented below it.
 - With no remote: `committed 3 changes; no remote configured, so nothing was fetched or pushed`.
 - In `dir:` mode: `sync: not available for dir: data`.
 - If incoming data fails validation, nothing is merged, and the command lists the bad files (also kept for `matyan doctor`) and exits 8.
+- **On `E_SYNC` or `E_REMOTE_INVALID`**, what was done before the error is kept (a local commit survives a failed fetch or push). The human format prints those lines first (unless there were none), then git's last stderr lines to stderr, each prefixed `git: `, then the error. The JSON error envelope also has `"sync": Sync`, the report up to the failure.
 
 JSON: `{"sync": Sync}`.
 
@@ -522,9 +531,14 @@ inbox     1 ask, 2 conflicts, 2 in review
 context   last changed 2026-12-19 20:40 by desk/ghevond
 ```
 
-Warnings follow, one per line: clock skew (format.md section 5), the last refused fetch, an untrusted project. If the data is invalid, `status` prints the first lines of the `doctor` report and exits 6.
+The `sync` line has other forms: with no remote, `4 pending changes; 2 committed, no remote configured`; before the first fetch, `4 pending changes; 2 unpushed; never fetched; remote origin`; in `dir:` mode, `4 pending changes; dir: data has no sync`.
 
-JSON: `{"status": {"project": ..., "prefix": ..., "manifest": ..., "data": ..., "trusted": <bool>, "replica": ..., "remote": <name or null>, "pending": <n>, "unpushed": <n>, "incoming": <n or null>, "ahead": <n or null>, "behind": <n or null>, "last_fetch": <RFC 3339 or null>, "counts": {<category>: <n>}, "inbox": {"asks": <n>, "conflicts": <n>, "review": <n>}, "context_changed": {"hlc": ..., "actor": ...} or null}}`.
+Warnings follow, one per line, each prefixed `warning:`: clock skew (format.md section 5), the last refused fetch, the last failed fetch, an untrusted project. If the data is invalid, `status` prints the first lines of the `doctor` report and exits 6.
+
+JSON: `{"status": {"project": ..., "prefix": ..., "manifest": ..., "data": ..., "mode": "branch"|"repo"|"dir", "branch": <name or null>, "data_dir": <path>, "trusted": <bool>, "replica": <ID or null>, "remote": <name or null>, "pending": <n>, "unpushed": <n>, "incoming": <n or null>, "ahead": <n or null>, "behind": <n or null>, "last_fetch": <RFC 3339 or null>, "counts": {<category>: <n>}, "inbox": {"asks": <n>, "conflicts": <n>, "review": <n>}, "context_changed": {"hlc": ..., "actor": ...} or null, "sync": SyncState, "warnings": [<string>]}}`.
+
+- `incoming`, `ahead` and `behind` are `null` while the tracking ref `<remote>/<branch>` doesn't exist, that is until the first fetch, and always with no remote. `data_dir` is relative to the manifest directory when it lies inside it. `warnings` holds the warning lines of the human format, without the prefix.
+- **SyncState**, the sync side of runtime.md section 11: `{"mode": ..., "remote": ..., "branch": ..., "pending": <n>, "unpushed": <n>, "incoming": <n or null>, "ahead": <n or null>, "behind": <n or null>, "last_fetch": <RFC 3339 or null>, "last_fetch_age_ms": <n or null>, "last_attempt": <RFC 3339 or null>, "last_error": {"kind": ..., "message": ...} or null, "refused": <the refused record of last_fetch> or null, "stale": <bool>}`. `stale` is true when a remote is configured and the last fetch is more than 24 hours old or never happened (the `sync_stale` notice).
 
 ### 6.20 `doctor`
 
@@ -589,18 +603,19 @@ matyan link scan [--repo <dir>] [--rev <range>] [--all] [--dry-run]
 Links code commits to tickets through their `Ticket:` trailers (brief section 4).
 
 - The code repo is `--repo`, or the git work tree that contains the manifest.
-- The scan reads `git -C <repo> log --format=%H%x1f%(trailers:key=Ticket,valueonly,separator=%x1e)%x1d <range>`. Trailer keys match case-insensitively, as in git.
-- `<range>`: `--rev`; else `<last>..HEAD`, where `<last>` is the commit the previous scan stopped at (kept in the local state), if it is an ancestor of `HEAD`; else all of `HEAD`. `--all` scans the full history of every ref.
-- Each trailer value is split at commas and whitespace, and each part is resolved as an ID. Aliases work, so `Ticket: T-0003` reaches the imported ticket. Unknown IDs and IDs with another prefix are reported as warnings.
-- For each ticket and commit not yet linked, the scan writes `add links commit:<full sha>` (40 hex characters, or 64 in a SHA-256 repo), up to 1,000 ops per change. Running it again writes nothing new.
+- The scan reads `git -C <repo> --no-optional-locks log --no-color --format=%H%x1f%(trailers:key=Ticket,valueonly,unfold,separator=%x1e)%x1d --end-of-options <range> --`, with the rules of runtime.md section 9.2 (no hooks, `LC_ALL=C`, stdin from the null device, a timeout). Git parses the trailers, and keys match case-insensitively, as in git.
+- `<range>`: `--rev`; else `<last>..HEAD`, where `<last>` is the commit the previous scan of this work tree stopped at (`link-scan.json` in the state dir, runtime.md section 2), if it is an ancestor of `HEAD`; else all of `HEAD`. `--all` scans every ref except the data branch and its remote-tracking refs (`--exclude=refs/heads/<b> --exclude=refs/remotes/*/<b> --all` in place of `--end-of-options <range>`). `--rev` and `--all` together are `E_ARG`.
+- A scan without `--rev` and `--dry-run` records `HEAD` as the work tree's new `<last>`; `--rev` and `--dry-run` leave `link-scan.json` alone.
+- Each trailer value is split at commas and whitespace, and each part is resolved as an ID. Aliases work, so `Ticket: T-0003` reaches the imported ticket. Parts that name no ticket it can link are listed in `unknown` with a reason (`unknown ticket`, `ambiguous: ...` or `deleted`) and reported as `unknown_ticket` notices.
+- For each ticket and commit not yet linked, the scan writes `add links commit:<full sha>` (40 hex characters, or 64 in a SHA-256 repo), up to 1,000 ops per change. Running it again writes nothing new. `--dry-run` writes nothing and prints `would link <ticket>  <short sha>` for each new link.
 
 ```
 $ matyan link scan
-scanned 42 commits: 9 Ticket trailers; linked 6 new commits to 4 tickets
 warning: unknown ticket T-0099 in commit 3f2a9c1
+scanned 42 commits: 9 Ticket trailers; linked 6 new commits to 4 tickets
 ```
 
-JSON: `{"scanned": <n>, "trailers": <n>, "linked": [{"ticket": ..., "commit": <sha>}], "unknown": [{"value": ..., "commit": <sha>}], "writes": [Write]}`.
+JSON: `{"repo": <work tree path>, "range": <string>, "scanned": <n>, "trailers": <n>, "linked": [{"ticket": ..., "commit": <sha>}], "tickets": <n>, "already_linked": <n>, "unknown": [{"value": ..., "commit": <sha>, "reason": ...}], "writes": [Write], "dry_run": <bool>}`. `range` is what was scanned: `HEAD`, `<short sha>..HEAD`, the `--rev` value or `--all`. `tickets` counts the distinct tickets in `linked`; `already_linked` counts the ticket and commit pairs whose link already existed. In a dry run, `linked` lists the links that would be written.
 
 ### 6.24 `import`
 
@@ -608,7 +623,7 @@ JSON: `{"scanned": <n>, "trailers": <n>, "linked": [{"ticket": ..., "commit": <s
 matyan import [<dir>] [--dry-run] [--skip-invalid] [--status-map <from>=<to>[,...]]
 ```
 
-Imports the local task files of [tasks/README.md](../../tasks/README.md) (milestone M5). `<dir>` defaults to `tasks`. The command reads every `T-*.md` file and ignores `README.md`, `BOARD.md` and `LOG.md` (the board is derived, and the log stays a file).
+Imports the local task files of [tasks/README.md](../../tasks/README.md). `<dir>` defaults to `tasks`, relative to the working directory (or `-C`). The command reads every `T-*.md` file and ignores `README.md`, `BOARD.md` and `LOG.md` (the board is derived, and the log stays a file).
 
 **Mapping:**
 
@@ -618,24 +633,26 @@ Imports the local task files of [tasks/README.md](../../tasks/README.md) (milest
 | `title` | `set title`, quotes removed. |
 | `status` | `set status` through `--status-map` (identity by default, since the task statuses are the default statuses). A status that isn't in the project's `statuses` is an error unless mapped. |
 | `milestone` | The label `milestone:<value>`, for example `milestone:M5`. |
-| `depends_on` | `add deps`, each T-ID mapped to its ticket. |
+| `depends_on` | `add deps`, each T-ID mapped to its ticket through the files of this run, then the aliases. On a later import, deps the file lists that the ticket lacks are added; deps a previous import added (`import.deps`) but the file no longer lists are removed; other deps are left alone. |
 | `created`, `updated` | The extra field `import` (below). Op HLCs cannot be backdated (format.md section 5), so the dates are kept as data. |
-| `## Goal`, `## Acceptance criteria`, `## Notes` | The description: these three sections with their headings, exactly as in the file. |
-| `## Handoff` | A `handoff` note, unless the section is empty. |
+| `## Goal`, `## Acceptance criteria`, `## Notes` | The description: from the `## Goal` line to the line before `## Handoff`, with CRLF read as LF and trailing blank lines dropped, ending in one line feed. |
+| `## Handoff` | A `handoff` note, unless the section is empty or exactly `Not started.` (leading and trailing blank lines dropped). |
 | (none) | `type` `task`, `priority` 2. |
 
-The extra field `import` holds `{"source": "tasks/T-0003-fold-engine.md", "created": "2026-12-20", "updated": "2026-12-20", "deps": ["T-0001", "T-0002"], "sha256": <hex SHA-256 of the file>}`.
+The extra field `import` holds `{"source": "tasks/T-0003-fold-engine.md", "created": "2026-12-20", "updated": "2026-12-20", "deps": ["T-0001", "T-0002"], "sha256": <hex>}`. `source` is the file's path relative to the manifest directory, with `/` (for a directory outside it, `<dir name>/<file>`). `deps` is `depends_on` as the file lists it. `sha256` is the hex SHA-256 of the file's text with CRLF read as LF (and a leading byte-order mark dropped).
 
 **Procedure:**
 
-1. Parse every file by the rules of tasks/README.md. If any file fails, nothing is imported and the command exits 2, listing each file and line. With `--skip-invalid`, the bad files are skipped instead.
+1. Parse every file by the rules of tasks/README.md. A file is also invalid if another file has the same `id`, if its status after `--status-map` isn't in the project's `statuses`, or, when the CLI writes as an agent (section 2), if it would set a `human_only` status. If any file is invalid, nothing is imported and the command fails with `E_ARG` (exit 2), listing each file and line. With `--skip-invalid`, the invalid files are skipped instead (action `skipped`, with the reason) and the rest is planned again without them.
 2. Match each file to an existing ticket through its alias link. Generate IDs for the files without one first, so that dependencies between new tickets can be written straight away.
 3. For each file, in T-ID order: skip it if its `sha256` equals the one in the ticket's `import` field. Otherwise write one change with only what differs:
    - **A new ticket:** `create`, the `set` ops, the milestone label, the deps, the alias link, the description (`desc` with base `null`), the handoff note and the `import` field.
    - **An existing ticket:** `set title` or `set status` if different; the new milestone label added and other `milestone:` labels removed; deps that the file adds are added, and deps that the previous import added (its `import.deps`) but the file no longer lists are removed, leaving deps added in Matyan alone; the description, if different, as a `desc` with base = the current head (the file wins); a new handoff note if the Handoff text differs from the body of the ticket's latest handoff note; and the new `import` field.
-4. A `depends_on` entry that matches no file and no alias is a warning and is skipped. A ticket deleted in Matyan is left alone, with a warning.
+4. A `depends_on` entry that matches no file and no alias is a warning and is skipped. A ticket deleted in Matyan, or an alias that names several tickets, is left alone (action `skipped`), with a warning. Warnings are also `import` notices.
 
-Running `import` again on unchanged files writes nothing. Once Matyan tracks itself, the task files are frozen and `import` isn't needed again.
+Running `import` again on unchanged files writes nothing. `--dry-run` plans everything and writes nothing; it works on an untrusted project. Once Matyan tracks itself, the task files are frozen and `import` isn't needed again.
+
+The human format prints one line per file that is not unchanged: `<alias> -> <ticket>  created`, `<alias> -> <ticket>  updated (<fields>)`, or `skipped (<reason>)` after the alias (and the ticket, if there is one); a dry run says `would create` (with `new` in place of the ticket) and `would update`, and ends with `dry run: <n> files: <a> to create, <b> to update, <c> unchanged; nothing written`. The summary line adds `, <d> skipped` when files were skipped.
 
 ```
 $ matyan import
@@ -648,7 +665,9 @@ $ matyan import
 imported 13 files: 0 created, 0 updated, 13 unchanged
 ```
 
-JSON: `{"files": [{"path": ..., "alias": "T-0001", "ticket": ..., "action": "created"|"updated"|"unchanged"|"skipped", "changes": [<field name>]}], "writes": [Write]}`.
+JSON: `{"files": [{"path": ..., "alias": "T-0001" or null, "ticket": <ID or null>, "action": "created"|"updated"|"unchanged"|"skipped", "changes": [<field name>], "reason": <string or null>}], "writes": [Write], "invalid": [{"path": ..., "line": <n>, "message": ...}], "warnings": [<string>], "counts": {"created": <n>, "updated": <n>, "unchanged": <n>, "skipped": <n>}, "dry_run": <bool>}`.
+
+- `path` is the `source` of the file. `ticket` is `null` for a new ticket in a dry run and for an invalid file. `changes` names the fields written: `title`, `status`, `labels`, `deps`, `description`, `handoff`, `import`. `reason` says why a file was skipped.
 
 ### 6.25 `ui`
 
@@ -803,7 +822,6 @@ scanned 3 commits: 1 Ticket trailer; linked 1 new commit to 1 ticket
 
 $ matyan sync
 committed 4 changes (d4e5f6a)
-received 0 changes
 pushed
 
 $ export MATYAN_AGENT=claude-code MATYAN_SESSION=w1
