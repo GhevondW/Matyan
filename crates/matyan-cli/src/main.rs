@@ -178,6 +178,7 @@ fn notices(ctx: &mut cmds::Ctx, result: &matyan_engine::Result<output::Output>) 
         pending.extend(ctx.notices.iter().map(|n| matyan_engine::HeldNotice {
             kind: n.kind.clone(),
             line: output::notice_line(n),
+            held: false,
         }));
         let lines = match ctx.session.as_mut() {
             Some(s) => {
@@ -191,6 +192,7 @@ fn notices(ctx: &mut cmds::Ctx, result: &matyan_engine::Result<output::Output>) 
                         pending.push(matyan_engine::HeldNotice {
                             kind: n.kind.clone(),
                             line: n.line.clone(),
+                            held: false,
                         });
                     }
                 }
@@ -204,6 +206,7 @@ fn notices(ctx: &mut cmds::Ctx, result: &matyan_engine::Result<output::Output>) 
                 pending.extend(states.into_iter().map(|n| matyan_engine::HeldNotice {
                     kind: n.kind,
                     line: n.line,
+                    held: false,
                 }));
                 pending.sort_by_key(|n| matyan_engine::notice_rank(&n.kind));
                 pending.into_iter().map(|n| n.line).collect()

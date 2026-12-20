@@ -100,14 +100,21 @@ pub fn notice_rank(kind: &str) -> usize {
 pub struct HeldNotice {
     pub kind: String,
     pub line: String,
+    /// Held back from an earlier response: such notices come first (mcp.md 4.5).
+    #[serde(default)]
+    pub held: bool,
 }
 
-/// The notice lines of one response (mcp.md 4.5): `pending` in table order (stable within a
-/// kind), at most 10, then `! more: <n> notices held for the next call` when more are queued.
-/// Returns the lines to send and the notices held for the next response.
+/// The notice lines of one response (mcp.md 4.5): notices held from an earlier response first,
+/// then the new ones, each group in table order (stable within a kind); at most 10, then
+/// `! more: <n> notices held for the next call` when more are queued. Returns the lines to send
+/// and the notices held for the next response, marked `held`.
 pub fn arrange_notices(mut pending: Vec<HeldNotice>) -> (Vec<String>, Vec<HeldNotice>) {
-    pending.sort_by_key(|n| notice_rank(&n.kind));
-    let held = pending.split_off(pending.len().min(NOTICES_PER_RESPONSE));
+    pending.sort_by_key(|n| (!n.held, notice_rank(&n.kind)));
+    let mut held = pending.split_off(pending.len().min(NOTICES_PER_RESPONSE));
+    for n in &mut held {
+        n.held = true;
+    }
     let mut lines: Vec<String> = pending.into_iter().map(|n| n.line).collect();
     if !held.is_empty() {
         lines.push(crate::compact::notices_held_line(held.len()));

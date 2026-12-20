@@ -16,6 +16,8 @@ pub use matyan_engine::notices::NOTICE_ORDER as ORDER;
 #[derive(Debug, Clone, Default)]
 pub struct NoticeQueue {
     pending: Vec<NoticeLine>,
+    /// Notices a response held back (more than 10): they come first in the next one.
+    held: Vec<HeldNotice>,
     /// The `untrusted` state last sent (project, manifest dir).
     untrusted: Option<(String, String)>,
     /// The `sync_refused` state last sent.
@@ -73,27 +75,24 @@ impl NoticeQueue {
     /// `! more: <n> notices held for the next call` when more are queued (the engine's
     /// [`matyan_engine::arrange_notices`], which the CLI uses too).
     pub fn take(&mut self) -> Vec<String> {
-        let pending: Vec<HeldNotice> = std::mem::take(&mut self.pending)
-            .into_iter()
-            .map(|n| HeldNotice {
-                kind: n.kind,
-                line: n.line,
-            })
-            .collect();
+        let mut pending: Vec<HeldNotice> = std::mem::take(&mut self.held);
+        pending.extend(
+            std::mem::take(&mut self.pending)
+                .into_iter()
+                .map(|n| HeldNotice {
+                    kind: n.kind,
+                    line: n.line,
+                    held: false,
+                }),
+        );
         let (lines, held) = matyan_engine::arrange_notices(pending);
-        self.pending = held
-            .into_iter()
-            .map(|n| NoticeLine {
-                kind: n.kind,
-                line: n.line,
-            })
-            .collect();
+        self.held = held;
         lines
     }
 
     /// How many notices are held for the next call.
     pub fn held(&self) -> usize {
-        self.pending.len()
+        self.held.len() + self.pending.len()
     }
 }
 
@@ -156,5 +155,27 @@ mod tests {
         assert_eq!(lines[10], "! more: 3 notices held for the next call");
         assert_eq!(q.take().len(), 3);
         assert_eq!(q.held(), 0);
+    }
+
+    /// mcp.md 4.5: notices held back come first in the next response, even before new notices
+    /// of a kind that ranks higher in the table.
+    #[test]
+    fn held_notices_come_first_in_the_next_response() {
+        let mut q = NoticeQueue::new();
+        for i in 0..13 {
+            q.push(line("answered", i));
+        }
+        assert_eq!(q.take().len(), 11);
+        q.push(line("claim_lost", 99));
+        let next = q.take();
+        assert_eq!(
+            next,
+            vec![
+                "! answered 10".to_string(),
+                "! answered 11".to_string(),
+                "! answered 12".to_string(),
+                "! claim_lost 99".to_string(),
+            ]
+        );
     }
 }
