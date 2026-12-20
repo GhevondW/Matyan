@@ -626,12 +626,18 @@ impl Engine {
             self.write_lock = Some(lock);
         }
         self.lock_depth += 1;
-        let out = f(self);
+        // A panic inside `f` must not leave the lock held or counted: long-lived processes (the
+        // MCP server, the TUI) catch it and go on, and the human's next write would wait for a
+        // lock nobody uses.
+        let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(self)));
         self.lock_depth -= 1;
         if self.lock_depth == 0 {
             self.write_lock = None;
         }
-        out
+        match out {
+            Ok(out) => out,
+            Err(panic) => std::panic::resume_unwind(panic),
+        }
     }
 
     /// Tries `write.lock` once without waiting; runs `f` and returns `Some` if it got it.
