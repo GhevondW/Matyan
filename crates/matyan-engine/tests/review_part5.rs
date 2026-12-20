@@ -11,7 +11,9 @@ mod machines;
 use std::collections::BTreeMap;
 
 use common::Fixture;
-use machines::{BRANCH, Machine, World, assert_converged};
+#[cfg(unix)]
+use machines::assert_converged;
+use machines::{BRANCH, Machine, World};
 use matyan_core::{Actor, ActorKind, Change, Hlc, Op, ReplicaId, TicketId};
 use matyan_engine::*;
 use serde_json::json;
