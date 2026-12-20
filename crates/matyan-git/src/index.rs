@@ -184,7 +184,7 @@ pub struct CommitRequest<'a> {
     pub message: &'a str,
 }
 
-/// The result of [`Repo::commit_records`] and [`Repo::merge_incoming`].
+/// The result of [`Repo::commit_records`] and [`Repo::create_root_commit`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CommitOutcome {
     /// The branch now points at `commit`.
@@ -319,6 +319,34 @@ impl Repo {
                 }
                 index.apply(&records)?;
                 let tree = index.write_tree()?;
+                // `--index-info` silently replaces a directory with a file of the same name
+                // (and the other way round), so an incoming non-op entry such as a file
+                // `ops` over our `ops/` directory would drop our op files, which the gate
+                // cannot see because it judges `base..R` only. It also skips, with exit 0,
+                // a path that git refuses (a `.git` segment in any case, `git~1`, ...), so
+                // a gated addition can go missing, and every replica that has `R` would
+                // then see our merge delete it. The union must hold every op file of both
+                // sides, unchanged.
+                for (side, label) in [(&inc.ours, "our"), (&inc.theirs, "their")] {
+                    let lost = self.changes(Some(side), &tree)?;
+                    if lost.is_clean() {
+                        continue;
+                    }
+                    let paths: Vec<String> = lost
+                        .rejected
+                        .iter()
+                        .take(5)
+                        .map(|r| format!("{} ({})", r.path, r.reason))
+                        .collect();
+                    return Err(GitError::InvalidInput(format!(
+                        "the union of {} and {} would change or remove {} of {label} op \
+                         files ({}); refusing to merge",
+                        inc.ours,
+                        inc.theirs,
+                        lost.rejected.len(),
+                        paths.join(", ")
+                    )));
+                }
                 let commit = self.commit_tree(&tree, &[&inc.ours, &inc.theirs], req.message)?;
                 (commit, false)
             }

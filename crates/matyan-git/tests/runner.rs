@@ -146,7 +146,9 @@ fn blobs_are_read_in_chunks(format: ObjectFormat) {
     let repo = Repo::open(&env.git, &bare, env.opts(&env.path("lock"), "m")).unwrap();
     let dir = env.path("files");
     std::fs::create_dir_all(&dir).unwrap();
-    let n = 2100;
+    // Two `cat-file --batch` chunks (1000 each) and three `hash-object` chunks (500 each).
+    // More files only slow a Windows runner down (each one is created, scanned and stored).
+    let n = 1100;
     let paths: Vec<std::path::PathBuf> = (0..n)
         .map(|i| {
             let p = dir.join(format!("f{i}.json"));
