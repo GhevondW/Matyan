@@ -123,15 +123,28 @@ fn the_repositorys_tasks_import_and_reimport() {
     // A changed file: only it, only what changed.
     let path = tasks.join(files.iter().find(|f| f.starts_with("T-0070")).unwrap());
     let text = std::fs::read_to_string(&path).unwrap();
-    std::fs::write(
-        &path,
-        text.replacen("status: todo", "status: in_progress", 1)
-            .replace(
-                "## Handoff\nNot started.",
-                "## Handoff\nStarted: asked the human.",
-            ),
-    )
-    .unwrap();
+    // Change the status and the Handoff section whatever they say today: the test reads the
+    // repository's live task files, which change as work moves on.
+    let status = text
+        .lines()
+        .find_map(|l| l.strip_prefix("status: "))
+        .unwrap()
+        .to_string();
+    let new_status = if status == "in_progress" {
+        "review"
+    } else {
+        "in_progress"
+    };
+    let (head, _) = text.split_once("## Handoff\n").unwrap();
+    let edited = format!(
+        "{}## Handoff\nStarted: asked the human.\n",
+        head.replacen(
+            &format!("status: {status}"),
+            &format!("status: {new_status}"),
+            1
+        )
+    );
+    std::fs::write(&path, edited).unwrap();
     let v = m.json(&["import"]);
     let changed: Vec<&Value> = v["files"]
         .as_array()
