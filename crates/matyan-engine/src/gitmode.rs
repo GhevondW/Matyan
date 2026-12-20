@@ -79,6 +79,10 @@ pub(crate) fn git_error(e: GitError) -> Error {
         GitError::TooOld { .. } | GitError::UnknownVersion { .. } | GitError::Spawn { .. } => {
             Error::arg(format!("{e}; branch and repo modes need git"))
         }
+        // Incoming data that would destroy op files is invalid remote data (R2), not a bug.
+        GitError::UnsafeMerge(m) => Error::new(ErrorCode::RemoteInvalid, m.clone()).with_hint(
+            "ask the human to run `matyan doctor`; the remote must be fixed with a normal commit",
+        ),
         _ => Error::internal(format!("git: {e}")),
     }
 }

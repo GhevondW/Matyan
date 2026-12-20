@@ -84,7 +84,7 @@ Checks run in this order; the first failure wins. The codes are those of the Rus
 | `schema` | | Any other rule of sections 4.2, 6 and 7, including the value shapes of the well-known config keys (section 9) |
 | `name_mismatch` | `name_hlc` or `dir_month` | The name's timestamp or counter, or the month directory, doesn't match `hlc` |
 
-`at` is a JSON pointer (RFC 6901) into the change object for content errors, `null` otherwise. An implementation may split `schema` into structural errors and value-rule errors (the Rust core reports `schema` or `bad_value`); a harness maps both to `schema`.
+`at` is a JSON pointer (RFC 6901) into the change object for content errors, `null` otherwise. An implementation may split `schema` into structural errors and value-rule errors; a harness maps both to `schema`. (The Rust core reports `schema` for both; its `bad_value` code is kept for API compatibility and never produced.)
 
 `json_schema` (on `schema`, `unknown_op` and `structure` cases) says whether `../schemas/change.schema.json` rejects the change object. `false` marks the rules JSON Schema can't express (see `../schemas/README.md`).
 

@@ -47,7 +47,15 @@ class CanonicalError(ValueError):
 def dumps(value):
     """Canonical JSON text of `value` (section 4.1)."""
     out = []
-    _write(value, out, 1)
+    _write(value, out, 1, MAX_DEPTH)
+    return "".join(out)
+
+
+def dumps_unbounded(value):
+    """`dumps` without the nesting limit: for the state dump, whose values sit 2 to 4 levels
+    deeper than in their change files (testvectors/README.md, "The state dump")."""
+    out = []
+    _write(value, out, 1, None)
     return "".join(out)
 
 
@@ -56,9 +64,9 @@ def dumpb(value):
     return dumps(value).encode("utf-8")
 
 
-def _write(v, out, depth):
+def _write(v, out, depth, limit):
     # Only arrays and objects count toward the nesting limit (format.md 4.1).
-    if isinstance(v, (list, tuple, dict)) and depth > MAX_DEPTH:
+    if isinstance(v, (list, tuple, dict)) and limit is not None and depth > limit:
         raise CanonicalError("depth", "nesting deeper than %d" % MAX_DEPTH)
     if v is None:
         out.append("null")
@@ -79,7 +87,7 @@ def _write(v, out, depth):
         for i, item in enumerate(v):
             if i:
                 out.append(",")
-            _write(item, out, depth + 1)
+            _write(item, out, depth + 1, limit)
         out.append("]")
     elif isinstance(v, dict):
         for k in v:
@@ -94,7 +102,7 @@ def _write(v, out, depth):
                 out.append(",")
             _write_string(k, out)
             out.append(":")
-            _write(v[k], out, depth + 1)
+            _write(v[k], out, depth + 1, limit)
         out.append("}")
     else:
         raise TypeError("not a JSON value: %r" % (v,))

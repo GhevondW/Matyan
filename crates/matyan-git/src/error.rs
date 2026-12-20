@@ -84,6 +84,11 @@ pub enum GitError {
     #[error("invalid argument: {0}")]
     InvalidInput(String),
 
+    /// A union merge would change or remove op files of one side (runtime.md section 9.4,
+    /// P-merge): the incoming tree is unsafe to merge, and nothing was merged.
+    #[error("{0}")]
+    UnsafeMerge(String),
+
     /// A filesystem operation of this crate failed (creating the hooks dir, renaming a
     /// clone into place, reading a file to compare, ...).
     #[error("{context}: {source}")]

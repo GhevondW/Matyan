@@ -313,7 +313,7 @@ A ref is looked up **exactly**: `git for-each-ref --format='%(refname) %(objectn
    1. `GIT_INDEX_FILE=X git read-tree H`.
    2. `update-index -z --add --index-info` with every gated addition.
    3. Non-op changes from the first base to `R` are applied the same way, theirs winning; a deletion is the record `0 <null id> TAB <path>`, where the null ID has the repository's hash length (40 or 64 zeros). Non-op paths are never materialized.
-   4. `git write-tree`, then diff `H` and `R` each against the tree, as in P-reconcile step 2. The union MUST keep every op file of both sides unchanged: if either diff has anything but additions on an op path, refuse the merge and change nothing. `update-index` exits 0 while it silently skips a path it refuses (a `.git`-like segment) and replaces a directory with a file of the same name (an incoming non-op file `ops` over our `ops/`), and the gate, which judges `base..R` only, can't see either.
+   4. `git write-tree`, then diff `H` and `R` each against the tree, as in P-reconcile step 2. The union MUST keep every op file of both sides unchanged: if either diff has anything but additions on an op path, refuse the merge with `E_REMOTE_INVALID` and change nothing. `update-index` exits 0 while it silently skips a path it refuses (a `.git`-like segment) and replaces a directory with a file of the same name (an incoming non-op file `ops` over our `ops/`), and the gate, which judges `base..R` only, can't see either.
    5. `new` = `git commit-tree <tree> -p H -p R -m "matyan: merge <remote>/<b>"`.
 
    The lab checked that this union equals `git merge-tree --write-tree H R` (git 2.38 or later, which is therefore not required).

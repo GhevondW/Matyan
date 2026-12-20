@@ -67,4 +67,4 @@ def dump_ask(op, answer):
 
 def dump_text(state):
     """The dump as canonical JSON text, for byte comparison."""
-    return canonical.dumps(dump_state(state))
+    return canonical.dumps_unbounded(dump_state(state))

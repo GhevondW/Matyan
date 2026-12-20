@@ -338,7 +338,7 @@ impl Repo {
                         .take(5)
                         .map(|r| format!("{} ({})", r.path, r.reason))
                         .collect();
-                    return Err(GitError::InvalidInput(format!(
+                    return Err(GitError::UnsafeMerge(format!(
                         "the union of {} and {} would change or remove {} of {label} op \
                          files ({}); refusing to merge",
                         inc.ours,

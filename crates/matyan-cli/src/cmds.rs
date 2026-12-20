@@ -100,7 +100,12 @@ impl Ctx {
                 e.set_actor(a);
             }
             self.engine = Some(e);
-            if !self.engine.as_ref().is_some_and(Engine::is_trusted) && self.interactive() {
+            // Only the human is asked: an agent can't grant trust (D17), it gets the `untrusted`
+            // notice instead.
+            if !self.engine.as_ref().is_some_and(Engine::is_trusted)
+                && self.interactive()
+                && !self.agent()
+            {
                 let e = self.engine.as_mut().expect("just opened");
                 let info = e.trust_info()?;
                 eprint!("{}", trust_prompt_text(&info));

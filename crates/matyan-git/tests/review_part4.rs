@@ -443,7 +443,7 @@ fn non_op_file_over_our_ops_dir_is_refused(format: ObjectFormat) {
 
     let mut report = SyncReport::default();
     match b.fetch_and_merge(&mut report) {
-        Err(SyncError::Git(GitError::InvalidInput(m))) => {
+        Err(SyncError::Git(GitError::UnsafeMerge(m))) => {
             assert!(m.contains("refusing to merge"), "{m}");
             assert!(m.contains(&ours), "{m}");
         }
@@ -517,7 +517,7 @@ fn union_that_would_lose_their_op_file_is_refused(format: ObjectFormat) {
         message: "matyan: merge",
     });
     match res {
-        Err(GitError::InvalidInput(m)) => {
+        Err(GitError::UnsafeMerge(m)) => {
             assert!(m.contains("their op files"), "{m}");
             assert!(m.contains(&theirs_path), "{m}");
         }
