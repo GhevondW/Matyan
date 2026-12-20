@@ -251,7 +251,8 @@ impl Engine {
                 ));
                 continue;
             }
-            let abs = fsutil::join_rel(&self.locs.data_dir, &path);
+            // Tree-derived paths: the checked join refuses anything that could leave the data dir.
+            let abs = fsutil::join_rel_checked(&self.locs.data_dir, &path)?;
             if !matches!(what, DirMismatch::Missing) {
                 let meta = std::fs::symlink_metadata(&abs)
                     .map_err(|e| crate::error::io_error("stat", &abs, e))?;
@@ -265,7 +266,7 @@ impl Engine {
                 std::fs::remove_file(&abs)
                     .map_err(|e| crate::error::io_error("remove", &abs, e))?;
             }
-            let project_dir = fsutil::join_rel(&self.locs.data_dir, dir);
+            let project_dir = fsutil::join_rel_checked(&self.locs.data_dir, dir)?;
             write_change(&project_dir, rel, &bytes)?;
             if dir == g.tree_prefix {
                 restored_ours.push(rel.to_string());

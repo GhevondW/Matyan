@@ -1479,7 +1479,9 @@ impl Engine {
                 if dir != other.prefix {
                     continue;
                 }
-                let abs = fsutil::join_rel(&self.locs.data_dir, p);
+                let Ok(abs) = fsutil::join_rel_checked(&self.locs.data_dir, p) else {
+                    continue;
+                };
                 let Ok(bytes) = std::fs::read(&abs) else {
                     continue;
                 };

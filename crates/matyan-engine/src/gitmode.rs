@@ -446,7 +446,8 @@ impl GitBackend {
                 });
                 continue;
             }
-            let project_dir = fsutil::join_rel(&locs.data_dir, dir);
+            // Tree-derived: the checked join refuses anything that could leave the data dir.
+            let project_dir = fsutil::join_rel_checked(&locs.data_dir, dir)?;
             match check_change_bytes(rel, blob.data) {
                 Err(f) => bad.push(BadFile {
                     path: add.path.clone(),
