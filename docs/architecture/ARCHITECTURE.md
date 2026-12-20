@@ -237,11 +237,12 @@ The evidence from Beads, Backlog.md, git-bug and others behind several of these 
 Still open:
 
 1. **Release builds.** The release profile of [ADR-0001](../adr/0001-rust-and-toolchain.md) is in `Cargo.toml` (9.2 MB on macOS arm64); there are no installers or release binaries yet, and musl and aarch64 Linux builds are untested. In progress: mt-k4b7m and mt-bkqtp. Owner: [ADR-0001](../adr/0001-rust-and-toolchain.md).
-2. **Not verified yet.** The cost estimates of [runtime.md](../spec/runtime.md) section 6 (mt-tcc7y), and Windows and Linux behavior beyond what CI runs: locks, `MoveFileExW`, long paths (mt-ryeer; runtime.md section 18). Owner: runtime.md.
+2. **Windows limits.** Project directories over 260 characters and write-through renames (runtime.md section 18; mt-we7xv). Owner: runtime.md.
 
 Later work that is not planned yet (auto-sync, a daemon, a web board, snapshots, schema checks of change files in CI) is listed in [plan.md](../plan.md).
 
 Resolved since the first draft:
+- **Benchmarks and platform behavior** (2026-12-20): runtime.md section 6 holds measured costs at 10k and 100k changes (mt-tcc7y), and CI verifies locks, atomic replace and long paths on Linux, macOS and Windows (mt-ryeer; runtime.md section 18).
 
 - **Approvals** (2026-12-20): the human accepted every ADR, the specs, the plan and milestones M2 to M6; the license stays MIT ([clarifications.md](clarifications.md)).
 - **Brief edits** (2026-12-20, approved by the human): the brief now describes no daemon, ties broken by replica ID then change ID, MCP and the CLI for agents, branch data written through plumbing, and `runtime.md` in place of `daemon.md`.
