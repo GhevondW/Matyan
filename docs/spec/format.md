@@ -402,10 +402,11 @@ Views are local, never committed, and regenerated after every write. They live i
 
   ## Notes
   ### 2026-12-20T00:01:12.004Z laptop/claude-code#s42 handoff
-  ...body...
+      ...body, every line indented by four spaces...
   ```
 
 - `INDEX.md`: a table of every ticket: ID, title, status, priority and claim.
+- **Note bodies** are indented by four spaces, so no line of a note can be read as a `## ` heading, and the Description section's end (below) is unambiguous by construction.
 - **Editable by hand:** `title`, `status`, `priority`, `assignee`, `type`, `labels`, `deps`, `links` and the Description section, which ends at the last `## Notes` line. Everything else is read-only; edits there are ignored with a warning.
 - **Detecting hand edits:**
   - `.matyan/views/.generated.json` maps each ticket to the SHA-256 of the file as generated, the description `head` at that time, and the generated value of every editable field.
