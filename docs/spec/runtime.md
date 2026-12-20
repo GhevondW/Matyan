@@ -1,6 +1,6 @@
 # Matyan runtime, version 1
 
-> **Status: draft (fast track, 2026-12-20).** How Matyan processes run on one machine and talk to git: process model, local state, discovery, the write and read paths, the SQLite index, locks, the git layer, sync, crash safety and failure modes. "MUST", "SHOULD" and "MAY" are used as in RFC 2119. The data format is in [format.md](format.md); what agents see is in [mcp.md](mcp.md); commands are in [cli.md](cli.md). This document replaces the brief's `daemon.md`.
+> **Status: accepted (2026-12-20; written in the fast track).** How Matyan processes run on one machine and talk to git: process model, local state, discovery, the write and read paths, the SQLite index, locks, the git layer, sync, crash safety and failure modes. "MUST", "SHOULD" and "MAY" are used as in RFC 2119. The data format is in [format.md](format.md); what agents see is in [mcp.md](mcp.md); commands are in [cli.md](cli.md). This document replaces the brief's `daemon.md`.
 
 ## 0. No daemon in v1
 
@@ -252,7 +252,7 @@ With plumbing:
 - **Object format.** The repo may use SHA-1 or SHA-256 (the human's own repo uses SHA-256). Matyan MUST:
   - accept object IDs of 40 or 64 hex characters, and never assume a length;
   - get the empty tree by running `git mktree </dev/null` in that repo, never a hard-coded ID;
-  - fetch by ref name only, never by raw object ID (SHA-256 remotes such as GitHub may refuse fetches by object ID).
+  - fetch by ref name only, never by raw object ID: sync wants the remote branch's tip, which only the ref names, and a missing branch must be told apart from other failures (section 10, S3). (An early report said GitHub refuses fetches by SHA-256 object ID; the lab found it serves them, section 18. The rule doesn't depend on it.)
 
   A repo-mode clone takes the remote's format from `git clone --bare`. Git cannot exchange data between repos of different formats, so Matyan never converts. Change IDs (format.md section 4.3) don't depend on git's format.
 - **Remote and branch:** branch mode uses `branch.<b>.remote` if set, else `origin` if it exists, else the only remote, else none (commit only; with several remotes it warns). Repo mode uses `origin` and the branch that the bare clone's `HEAD` names (the remote's default branch).
@@ -527,4 +527,10 @@ Everything below was run in throwaway repos under the scratchpad with **git 2.50
   - `--relative-paths` setting `extensions.relativeworktrees` and `repositoryformatversion=1`;
   - a deleted worktree directory blocking `worktree add` until `prune`;
   - "already used by worktree".
-- **Not verified:** ssh `BatchMode` (no ssh server in the lab); Windows and Linux behavior (locks, `MoveFileExW`, long paths); GitHub's refusal of fetches by SHA-256 object ID (reported by the coordinator; a local file remote allowed it); every timing in section 6.
+- **ssh `BatchMode` (section 9.2),** checked on 2026-12-20 with OpenSSH 10.3p1 on macOS 26.6, against a user-level `sshd` on 127.0.0.1 and against github.com. Each case ran under a pseudo-terminal (`script`), so ssh could prompt, with an 8-second kill timer:
+  - unknown host key: without `BatchMode`, ssh waits at "Are you sure you want to continue connecting" until killed; with `BatchMode=yes` it exits 255 in 0.6 s (`Host key verification failed.`);
+  - a passphrase-protected key the server accepts, with no agent: without `BatchMode`, ssh waits at "Enter passphrase for key" until killed; with it, ssh exits 255 at once (`Permission denied (publickey).`);
+  - the same key loaded in `ssh-agent`: with `BatchMode=yes` the connection succeeds, so agents keep working;
+  - `matyan sync` in non-interactive mode over `ssh://` to a SHA-256 bare repo: with the agent key it commits and pushes; without it, it fails in 0.4 s with `E_SYNC` (reason `auth`), git's stderr and the hint, keeps the local commit (`ahead 1`) and exits 7. A key GitHub doesn't know is refused before any passphrase prompt, which is why the passphrase case needs a server that accepts the key.
+- **Fetch by SHA-256 object ID from GitHub,** checked on 2026-12-20 against this project's SHA-256 repo on github.com, each into a fresh empty SHA-256 bare repo: a fetch by the full 64-hex ID of the branch tip and of an older commit succeeds over protocol v2 and v0; an unknown ID fails with exit 128 (`upload-pack: not our ref`). A SHA-1 repo fetching from the SHA-256 remote fails with `fatal: mismatched algorithms: client sha1; server sha256`, so Matyan must never convert (section 9.2).
+- **Not verified:** Windows and Linux behavior (locks, `MoveFileExW`, long paths) beyond what CI runs; every timing in section 6.
