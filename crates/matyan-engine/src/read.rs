@@ -100,9 +100,7 @@ impl ReadCtx {
     }
 
     pub(crate) fn cycles_of(&self, ticket: &str) -> impl Iterator<Item = &Cycle> {
-        self.cycles
-            .iter()
-            .filter(move |c| c.members.iter().any(|m| m == ticket))
+        self.cycles.iter().filter(move |c| c.involves(ticket))
     }
 
     /// The holder if the claim holds now.
@@ -374,10 +372,17 @@ impl Engine {
             return f(self);
         }
         self.op_depth = 1;
-        let r = self.op_inner(f);
+        // Reset the depth on a panic too, or every later operation of a long-lived process would
+        // skip the refresh, the view ingestion and the validity check.
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.op_inner(f)));
         self.op_depth = 0;
-        self.after_op();
-        r
+        match r {
+            Ok(r) => {
+                self.after_op();
+                r
+            }
+            Err(panic) => std::panic::resume_unwind(panic),
+        }
     }
 
     fn op_inner<T>(&mut self, f: impl FnOnce(&mut Engine) -> Result<T>) -> Result<T> {
@@ -1013,10 +1018,7 @@ impl Engine {
         }
         if want_cycles && f.since_seq.is_none() {
             for c in &ctx.cycles {
-                if ticket
-                    .as_ref()
-                    .is_none_or(|t| c.members.iter().any(|m| m == t.as_str()))
-                {
+                if ticket.as_ref().is_none_or(|t| c.involves(t.as_str())) {
                     out.push(cycle_dto(c));
                 }
             }
@@ -1280,10 +1282,7 @@ impl Engine {
             }
         }
         for c in &ctx.cycles {
-            if c.members
-                .iter()
-                .any(|m| held_set.iter().any(|t| t.as_str() == m))
-            {
+            if held_set.iter().any(|t| c.involves(t.as_str())) {
                 conflicts.push(cycle_dto(c));
             }
         }

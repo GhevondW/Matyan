@@ -575,11 +575,9 @@ fn an_index_rebuild_does_not_replay_old_changes_as_notices() {
 // ----- cycles (format.md 8.9) -----------------------------------------------------------------
 
 /// A cycle conflict belongs to every ticket of its strongly connected component, also to one
-/// that the shortest cycle shown in its C-line leaves out. Needs the `read.rs` change reported
-/// with mt-mfad4 (match tickets with `Cycle::involves`); `derived.rs` is covered by its unit
-/// test.
+/// that the shortest cycle shown in its C-line leaves out (`read.rs` matches tickets with
+/// `Cycle::involves`; `derived.rs` is covered by its unit test).
 #[test]
-#[ignore = "needs the read.rs change reported by review part 6 (mt-mfad4)"]
 fn a_cycle_conflict_counts_on_every_ticket_of_its_component() {
     let f = Fixture::dir_mode();
     let mut e = f.human();
