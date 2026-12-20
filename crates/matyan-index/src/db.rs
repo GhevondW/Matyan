@@ -277,8 +277,14 @@ impl Index {
     /// Drops every table and creates the schema again ("rebuild on demand",
     /// `matyan doctor --rebuild`), with a new epoch. The binding (`project`, `location`) and
     /// `seq` are carried over when the old `meta` table is readable. The index is then empty.
+    ///
+    /// Fails with [`IndexError::NewerIndex`], touching nothing, if a newer Matyan built the file
+    /// (checked inside the transaction).
     pub fn reset(&self) -> Result<()> {
-        self.write(|ix| ix.reset_schema())
+        self.write(|ix| {
+            ix.status()?;
+            ix.reset_schema()
+        })
     }
 
     pub(crate) fn reset_schema(&self) -> Result<()> {

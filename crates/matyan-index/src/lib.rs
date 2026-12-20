@@ -71,8 +71,9 @@
 //! - Refresh bookkeeping: [`Index::dirs`], [`Index::rejected`], [`Index::pending_count`],
 //!   [`Index::change_files`], [`Index::set_committed`].
 //!
-//! Status categories come from the stored `statuses` setting ([`StatusCategories`]); a status
-//! that is not listed, or no status, is `todo`.
+//! Status categories come from the stored `statuses` and `default_status` settings
+//! ([`StatusCategories`]): a status that is not listed is `todo`, and a ticket whose status was
+//! never set has the category of `default_status`.
 //!
 //! # Claims and leases
 //!

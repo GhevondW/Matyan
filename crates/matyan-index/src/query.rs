@@ -122,9 +122,15 @@ pub enum ClaimFilter {
 /// The order of a list.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Sort {
-    /// Priority, then created HLC, then ID (the order of `next`).
+    /// Priority (2 when never set, like [`TicketSummary::priority`]), then created HLC, then
+    /// ID.
     #[default]
     Priority,
+    /// The order of ready work (`next`, format.md 8.9): priority, with a ticket that has none
+    /// after 4, then the total order of the first `create` op (HLC, replica, change ID, op
+    /// index), so tickets created in one change keep their array order. The same order as
+    /// `matyan_core::query::work_order_key`.
+    Work,
     /// Created HLC, then ID.
     Created,
     /// Most recently updated first.
@@ -148,8 +154,9 @@ pub struct ListQuery {
     /// "Now" for [`ListQuery::claim`], in milliseconds since the Unix epoch.
     pub now_ms: u64,
     pub lease_rule: LeaseRule,
-    /// Only tickets each of whose dependencies is deleted or in category `done` or `cancelled`
-    /// (format.md 8.9). A dependency on a ticket the index does not know blocks.
+    /// Only tickets each of whose dependencies is an existing ticket that is deleted or in
+    /// category `done` or `cancelled` (format.md 8.9). A dependency on a ticket the index does
+    /// not know, or on one with ops but no `create`, blocks.
     pub deps_done: bool,
     /// Only tickets with at least one unresolved conflict.
     pub with_open_conflicts: bool,
@@ -208,7 +215,8 @@ pub struct ConflictQuery {
 pub struct Inbox {
     /// Unanswered asks, in HLC order.
     pub asks: Vec<Ask>,
-    /// Unresolved conflicts except kind `claim`, by ticket.
+    /// Unresolved conflicts except kind `claim`, of tickets that exist (deleted or not), by
+    /// ticket.
     pub conflicts: Vec<Conflict>,
     /// Existing, non-deleted tickets in category `review`, by priority.
     pub review: Vec<TicketSummary>,
@@ -396,10 +404,13 @@ impl Index {
             ),
         }
         if query.deps_done {
+            // A dependency blocks unless it names an existing ticket (one with a `create`) that
+            // is deleted or closed; an unknown or uncreated ticket blocks (format.md 8.9).
             f.add(
-                "NOT EXISTS (SELECT 1 FROM ticket_sets s LEFT JOIN tickets d ON d.id = s.value \
-                 WHERE s.ticket = t.id AND s.field = 'deps' \
-                 AND (d.id IS NULL OR (d.deleted = 0 AND d.category NOT IN ('done', 'cancelled'))))",
+                r#"NOT EXISTS (SELECT 1 FROM ticket_sets s LEFT JOIN tickets d ON d.id = s.value
+                 WHERE s.ticket = t.id AND s.field = 'deps'
+                 AND (d.id IS NULL OR d."exists" = 0
+                      OR (d.deleted = 0 AND d.category NOT IN ('done', 'cancelled'))))"#,
                 [],
             );
         }
@@ -428,6 +439,16 @@ impl Index {
             Sort::Priority => {
                 "t.priority, t.created_wall IS NULL, t.created_wall, t.created_counter, t.id"
             }
+            // `t.priority` is 2 for "never set", so the set value comes from the stored state;
+            // `created_op` is `<change ID>/<index>`.
+            Sort::Work => {
+                "CASE WHEN json_type(t.state, '$.fields.priority.value') = 'integer' \
+                   THEN json_extract(t.state, '$.fields.priority.value') ELSE 5 END, \
+                 t.created_wall IS NULL, t.created_wall, t.created_counter, \
+                 coalesce(json_extract(t.state, '$.created_replica'), ''), \
+                 substr(t.created_op, 1, instr(t.created_op, '/') - 1), \
+                 CAST(substr(t.created_op, instr(t.created_op, '/') + 1) AS INTEGER), t.id"
+            }
             Sort::Created => "t.created_wall IS NULL, t.created_wall, t.created_counter, t.id",
             Sort::UpdatedDesc => "t.updated_wall DESC, t.updated_counter DESC, t.id",
             Sort::Id => "t.id",
@@ -448,8 +469,8 @@ impl Index {
     }
 
     /// Ready work (format.md 8.9, `next`): existing, non-deleted tickets in category `todo`
-    /// whose dependencies are all deleted or `done`, not claimed right now by anyone but
-    /// `query.actor`; by priority, then created HLC.
+    /// whose dependencies are all existing tickets that are deleted, `done` or `cancelled`,
+    /// not claimed right now by anyone but `query.actor`; in [`Sort::Work`] order.
     pub fn ready(&self, query: &ReadyQuery) -> Result<Vec<TicketSummary>> {
         self.list(&ListQuery {
             categories: Some(BTreeSet::from([Category::Todo])),
@@ -461,6 +482,7 @@ impl Index {
             now_ms: query.now_ms,
             lease_rule: query.lease_rule,
             limit: query.limit,
+            sort: Sort::Work,
             ..ListQuery::default()
         })
     }
@@ -541,7 +563,23 @@ impl Index {
 
     /// Stored conflicts across the project, by ticket, then in the order the fold recorded them.
     pub fn conflicts(&self, query: &ConflictQuery) -> Result<Vec<Conflict>> {
+        self.conflicts_filtered(query, false)
+    }
+
+    /// [`Index::conflicts`]; with `existing_only`, only conflicts of tickets that exist (have a
+    /// `create`), deleted or not.
+    fn conflicts_filtered(
+        &self,
+        query: &ConflictQuery,
+        existing_only: bool,
+    ) -> Result<Vec<Conflict>> {
         let mut f = Filter::default();
+        if existing_only {
+            f.add(
+                r#"EXISTS (SELECT 1 FROM tickets t WHERE t.id = c.ticket AND t."exists" = 1)"#,
+                [],
+            );
+        }
         if !query.include_resolved {
             f.add("c.resolved_by IS NULL", []);
         }
@@ -575,15 +613,19 @@ impl Index {
         self.read(|ix| {
             Ok(Inbox {
                 asks: ix.asks(true)?,
-                conflicts: ix.conflicts(&ConflictQuery {
-                    kinds: Some(BTreeSet::from([
-                        ConflictKind::Field,
-                        ConflictKind::Desc,
-                        ConflictKind::Delete,
-                        ConflictKind::Create,
-                    ])),
-                    ..ConflictQuery::default()
-                })?,
+                // format.md 8.9: conflicts of tickets that exist, deleted or not.
+                conflicts: ix.conflicts_filtered(
+                    &ConflictQuery {
+                        kinds: Some(BTreeSet::from([
+                            ConflictKind::Field,
+                            ConflictKind::Desc,
+                            ConflictKind::Delete,
+                            ConflictKind::Create,
+                        ])),
+                        ..ConflictQuery::default()
+                    },
+                    true,
+                )?,
                 review: ix.list(&ListQuery {
                     categories: Some(BTreeSet::from([Category::Review])),
                     ..ListQuery::default()

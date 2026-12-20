@@ -16,7 +16,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::env::Env;
+use crate::env::{Env, MAX_LOCK_TIMEOUT_S};
 use crate::error::{Error, Result};
 use crate::fsutil;
 use crate::lock::{DEFAULT_LOCK_TIMEOUT, Lock, LockOptions};
@@ -149,7 +149,7 @@ impl GlobalConfig {
         for (table, key, max) in [
             ("sync", "timeout_s", 86_400),
             ("sync", "push_retries", 100),
-            ("lock", "timeout_s", 86_400),
+            ("lock", "timeout_s", MAX_LOCK_TIMEOUT_S as i64),
         ] {
             check_int(&self.table, table, key, max)?;
         }

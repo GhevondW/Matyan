@@ -124,6 +124,14 @@ pub enum Error {
     /// The project holds invalid change files and must not be opened (format.md section 10).
     #[error("{}", invalid_changes_message(.files))]
     InvalidChanges { files: Vec<InvalidFile> },
+
+    /// A relative path from data (a git tree, for example) could name a file outside its base
+    /// directory, so it was refused ([`crate::fsutil::join_rel_checked`]). Nothing was written.
+    #[error("refusing the unsafe relative path {rel_path:?}: {reason}")]
+    UnsafePath {
+        rel_path: String,
+        reason: &'static str,
+    },
 }
 
 impl Error {
@@ -136,6 +144,7 @@ impl Error {
             Error::LockTimeout { .. } => "E_LOCKED",
             Error::InvalidChanges { .. }
             | Error::ChangeCollision { .. }
+            | Error::UnsafePath { .. }
             | Error::ManifestSyntax { .. }
             | Error::ManifestInvalid { .. }
             | Error::ManifestTooNew { .. } => "E_INVALID_DATA",

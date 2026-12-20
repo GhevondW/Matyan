@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+use matyan_core::ids;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -52,14 +53,20 @@ impl fmt::Display for Category {
     }
 }
 
-/// The map from status name to category, from the project's `statuses` setting.
+/// The map from status name to category, from the project's `statuses` and `default_status`
+/// settings, read the way `matyan_core::query::Settings::from_project` reads them.
 ///
-/// A status that is not listed, and a ticket with no status at all, has category `todo`
-/// (format.md section 9).
+/// A status that is not listed has category `todo`; a ticket whose `status` was never set has
+/// the status `default_status` (format.md section 9).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StatusCategories {
     map: BTreeMap<String, Category>,
+    /// The status of a ticket whose `status` was never set.
+    default_status: String,
 }
+
+/// The default of the `default_status` setting (format.md section 9).
+pub const DEFAULT_STATUS: &str = "todo";
 
 impl Default for StatusCategories {
     fn default() -> Self {
@@ -69,7 +76,7 @@ impl Default for StatusCategories {
 
 impl StatusCategories {
     /// The default statuses of format.md section 9: `todo`, `in_progress`, `blocked`, `review`,
-    /// `done`, `cancelled`.
+    /// `done`, `cancelled`; `default_status` is `todo`.
     pub fn defaults() -> Self {
         let map = [
             ("todo", Category::Todo),
@@ -82,43 +89,49 @@ impl StatusCategories {
         .into_iter()
         .map(|(s, c)| (s.to_string(), c))
         .collect();
-        StatusCategories { map }
-    }
-
-    /// From the value of the `statuses` config key: an array of `{"name", "category"}`.
-    ///
-    /// Entries without a string `name` are skipped; an unknown `category` counts as `todo`.
-    /// A missing value, a value that is not an array, or an array with no usable entry gives
-    /// the defaults.
-    pub fn from_config(statuses: Option<&Value>) -> Self {
-        let Some(items) = statuses.and_then(Value::as_array) else {
-            return Self::defaults();
-        };
-        let map: BTreeMap<String, Category> = items
-            .iter()
-            .filter_map(|item| {
-                let name = item.get("name")?.as_str()?;
-                let category = item
-                    .get("category")
-                    .and_then(Value::as_str)
-                    .and_then(Category::parse)
-                    .unwrap_or(Category::Todo);
-                Some((name.to_string(), category))
-            })
-            .collect();
-        if map.is_empty() {
-            Self::defaults()
-        } else {
-            StatusCategories { map }
+        StatusCategories {
+            map,
+            default_status: DEFAULT_STATUS.to_string(),
         }
     }
 
-    /// The category of a status; `todo` for an unknown or absent status.
+    /// From the value of the `statuses` config key, with the default `default_status`. See
+    /// [`StatusCategories::from_settings`].
+    pub fn from_config(statuses: Option<&Value>) -> Self {
+        Self::from_settings(statuses, None)
+    }
+
+    /// From the values of the `statuses` and `default_status` config keys.
+    ///
+    /// `statuses` is an array of `{"name", "category"}` and is used as given, so an empty array
+    /// gives category `todo` to every status. A missing or `null` value, or one of the wrong
+    /// shape (an entry whose `name` is not a name or whose `category` is unknown; validation
+    /// rules these out), gives the defaults. A missing, `null` or non-string `default_status`
+    /// is `todo`.
+    pub fn from_settings(statuses: Option<&Value>, default_status: Option<&Value>) -> Self {
+        let mut out = Self::defaults();
+        if let Some(map) = statuses.filter(|v| !v.is_null()).and_then(parse_statuses) {
+            out.map = map;
+        }
+        if let Some(s) = default_status
+            .filter(|v| !v.is_null())
+            .and_then(Value::as_str)
+        {
+            out.default_status = s.to_string();
+        }
+        out
+    }
+
+    /// The category of a status; `None` (never set) means `default_status`. A status that is not
+    /// listed is `todo`.
     pub fn category(&self, status: Option<&str>) -> Category {
-        status
-            .and_then(|s| self.map.get(s))
-            .copied()
-            .unwrap_or(Category::Todo)
+        let status = status.unwrap_or(&self.default_status);
+        self.map.get(status).copied().unwrap_or(Category::Todo)
+    }
+
+    /// The status of a ticket whose `status` was never set.
+    pub fn default_status(&self) -> &str {
+        &self.default_status
     }
 
     /// The listed statuses of one category.
@@ -128,6 +141,18 @@ impl StatusCategories {
             .filter(move |(_, c)| **c == category)
             .map(|(s, _)| s.as_str())
     }
+}
+
+/// The `statuses` array, all or nothing, like core's settings: `None` if any entry is malformed.
+/// For a repeated name the first entry wins (validation refuses repeats).
+fn parse_statuses(v: &Value) -> Option<BTreeMap<String, Category>> {
+    let mut map = BTreeMap::new();
+    for item in v.as_array()? {
+        let name = item.get("name")?.as_str().filter(|n| ids::is_name(n))?;
+        let category = Category::parse(item.get("category")?.as_str()?)?;
+        map.entry(name.to_string()).or_insert(category);
+    }
+    Some(map)
 }
 
 #[cfg(test)]
@@ -150,23 +175,46 @@ mod tests {
         let c = StatusCategories::from_config(Some(&json!([
             {"name": "open", "category": "todo"},
             {"name": "shipped", "category": "done"},
-            {"name": "odd", "category": "nonsense"},
-            {"category": "done"}
         ])));
         assert_eq!(c.category(Some("shipped")), Category::Done);
-        assert_eq!(c.category(Some("odd")), Category::Todo);
+        assert_eq!(c.category(Some("open")), Category::Todo);
         assert_eq!(
             c.category(Some("done")),
             Category::Todo,
             "not listed any more"
         );
+        // The wrong shape gives the defaults, as in core.
+        for bad in [
+            json!("x"),
+            json!([{"name": "odd", "category": "nonsense"}]),
+            json!([{"category": "done"}]),
+        ] {
+            assert_eq!(
+                StatusCategories::from_config(Some(&bad)),
+                StatusCategories::defaults(),
+                "{bad}"
+            );
+        }
         assert_eq!(
-            StatusCategories::from_config(Some(&json!("x"))),
+            StatusCategories::from_config(Some(&Value::Null)),
             StatusCategories::defaults()
         );
-        assert_eq!(
-            StatusCategories::from_config(Some(&json!([]))),
-            StatusCategories::defaults()
-        );
+        // An empty list is used as given: every status is `todo`.
+        let empty = StatusCategories::from_config(Some(&json!([])));
+        assert_eq!(empty.category(Some("done")), Category::Todo);
+    }
+
+    #[test]
+    fn a_ticket_without_status_has_the_default_status() {
+        let statuses = json!([
+            {"name": "backlog", "category": "blocked"},
+            {"name": "done", "category": "done"},
+        ]);
+        let c = StatusCategories::from_settings(Some(&statuses), Some(&json!("backlog")));
+        assert_eq!(c.default_status(), "backlog");
+        assert_eq!(c.category(None), Category::Blocked);
+        assert_eq!(c.category(Some("done")), Category::Done);
+        let c = StatusCategories::from_settings(Some(&statuses), Some(&Value::Null));
+        assert_eq!(c.category(None), Category::Todo, "todo is not listed");
     }
 }

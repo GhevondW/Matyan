@@ -431,13 +431,20 @@ impl Index {
                     a.map(|a| i64::from(a.hlc.counter)),
                 ])?;
             }
-            if old.config("statuses") != project.config("statuses") {
-                ix.recategorize(&StatusCategories::from_config(project.config("statuses")))?;
+            if old.config("statuses") != project.config("statuses")
+                || old.config("default_status") != project.config("default_status")
+            {
+                ix.recategorize(&StatusCategories::from_settings(
+                    project.config("statuses"),
+                    project.config("default_status"),
+                ))?;
             }
             Ok(true)
         })
     }
 
+    /// Computes every ticket's `category` again. A row whose category changes gets the
+    /// transaction's `seq`, so `changed_since` and [`Index::tickets_changed_since`] see it.
     fn recategorize(&self, categories: &StatusCategories) -> Result<()> {
         let rows: Vec<(String, Option<String>, String)> = self
             .conn
@@ -446,11 +453,12 @@ impl Index {
             .collect::<rusqlite::Result<_>>()?;
         let mut update = self
             .conn
-            .prepare_cached("UPDATE tickets SET category = ?2 WHERE id = ?1")?;
+            .prepare_cached("UPDATE tickets SET category = ?2, seq = ?3 WHERE id = ?1")?;
         for (id, status, category) in rows {
             let new = categories.category(status.as_deref());
             if new.as_str() != category {
-                update.execute(params![id, new.as_str()])?;
+                let seq = sql_int(self.txn_seq()?);
+                update.execute(params![id, new.as_str(), seq])?;
             }
         }
         Ok(())
@@ -522,18 +530,25 @@ impl Index {
             .collect()
     }
 
-    /// The status-to-category map from the stored `statuses` setting.
+    /// The status-to-category map from the stored `statuses` and `default_status` settings.
     pub fn status_categories(&self) -> Result<StatusCategories> {
-        let text: Option<String> = self
-            .conn
-            .prepare_cached("SELECT value FROM config WHERE key = 'statuses'")?
-            .query_row([], |r| r.get(0))
-            .optional()?;
-        let value = text
-            .as_deref()
-            .map(serde_json::from_str::<Value>)
-            .transpose()?;
-        Ok(StatusCategories::from_config(value.as_ref()))
+        let setting = |key: &str| -> Result<Option<Value>> {
+            let text: Option<String> = self
+                .conn
+                .prepare_cached("SELECT value FROM config WHERE key = ?1")?
+                .query_row([key], |r| r.get(0))
+                .optional()?;
+            Ok(text
+                .as_deref()
+                .map(serde_json::from_str::<Value>)
+                .transpose()?)
+        };
+        let statuses = setting("statuses")?;
+        let default_status = setting("default_status")?;
+        Ok(StatusCategories::from_settings(
+            statuses.as_ref(),
+            default_status.as_ref(),
+        ))
     }
 
     // ----- stale marks, refold, rebuild ----------------------------------------------------
@@ -639,6 +654,12 @@ impl Index {
     ///
     /// The binding, `seq` and each change's `ingested_ms` are carried over from the old index
     /// when it is readable; new changes get `now_ms`.
+    ///
+    /// The version is checked again inside the transaction: if another process rebuilt the file
+    /// with a newer Matyan since this one looked, this fails with [`IndexError::NewerIndex`]
+    /// and leaves the file alone (runtime.md section 7).
+    ///
+    /// [`IndexError::NewerIndex`]: crate::IndexError::NewerIndex
     pub fn rebuild<FT, FP>(
         &self,
         items: &[IngestItem],
@@ -651,6 +672,8 @@ impl Index {
         FP: FnMut(&[ChangeRecord]) -> ProjectState,
     {
         self.write(|ix| {
+            // Refuse an index a newer Matyan built while this process waited for the lock.
+            ix.status()?;
             let kept = ix.ingest_times().unwrap_or_default();
             ix.reset_schema()?;
             let ingested = ix.ingest_with(items, &|id| {

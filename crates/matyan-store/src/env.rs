@@ -82,24 +82,36 @@ impl Env {
             .ok_or(Error::HomeUnknown)
     }
 
-    /// `MATYAN_LOCK_TIMEOUT` as a duration, if set. It must be a non-negative number of seconds.
+    /// `MATYAN_LOCK_TIMEOUT` as a duration, if set. It must be a number of seconds from 0 to
+    /// [`MAX_LOCK_TIMEOUT_S`], the range `[lock] timeout_s` allows, so the lock waits computed
+    /// from it cannot overflow.
     pub fn lock_timeout(&self) -> Result<Option<Duration>> {
         let Some(raw) = &self.matyan_lock_timeout else {
             return Ok(None);
         };
         parse_seconds(raw.trim())
+            .filter(|d| d.as_secs_f64() <= MAX_LOCK_TIMEOUT_S as f64)
             .map(Some)
             .ok_or_else(|| Error::EnvVar {
                 name: "MATYAN_LOCK_TIMEOUT",
-                message: format!("must be a number of seconds, not {raw:?}"),
+                message: format!(
+                    "must be a number of seconds from 0 to {MAX_LOCK_TIMEOUT_S}, not {raw:?}"
+                ),
             })
     }
 }
 
-/// A non-negative, finite number of seconds (`30`, `0.5`).
+/// The largest lock wait, in seconds, of `MATYAN_LOCK_TIMEOUT` and `[lock] timeout_s` (a day).
+pub const MAX_LOCK_TIMEOUT_S: u64 = 86_400;
+
+/// A non-negative, finite number of seconds (`30`, `0.5`) that fits a [`Duration`]. A value too
+/// large for one (`1e20`) is refused instead of panicking.
 fn parse_seconds(s: &str) -> Option<Duration> {
     let secs: f64 = s.parse().ok()?;
-    (secs.is_finite() && secs >= 0.0).then(|| Duration::from_secs_f64(secs))
+    if !secs.is_finite() || secs < 0.0 {
+        return None;
+    }
+    Duration::try_from_secs_f64(secs).ok()
 }
 
 /// An environment variable as a non-empty UTF-8 string.
@@ -159,5 +171,17 @@ mod tests {
         env.matyan_lock_timeout = Some("soon".into());
         let err = env.lock_timeout().unwrap_err().to_string();
         assert!(err.contains("MATYAN_LOCK_TIMEOUT"), "{err}");
+        // Too large for a Duration: an error, not a panic.
+        // Above a day, the `[lock] timeout_s` limit: an error, so the sync lock's wait (lock
+        // timeout plus the git timeouts) cannot overflow.
+        for huge in ["86401", "1.8e19", "1e20", "1e300"] {
+            env.matyan_lock_timeout = Some(huge.into());
+            assert!(env.lock_timeout().is_err(), "{huge}");
+        }
+        env.matyan_lock_timeout = Some("86400".into());
+        assert_eq!(
+            env.lock_timeout().unwrap(),
+            Some(Duration::from_secs(86_400))
+        );
     }
 }

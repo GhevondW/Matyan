@@ -393,7 +393,8 @@ fn check_relative(path: &str) -> Result<(), String> {
     if path.contains('\\') {
         return Err(format!("path {path:?} must use `/` as the separator"));
     }
-    if looks_absolute(path) {
+    // A later segment with a drive prefix (`a/C:/x`) would replace the whole path on Windows.
+    if looks_absolute(path) || path.split('/').any(fsutil::has_drive_prefix) {
         return Err(format!("path {path:?} must be relative"));
     }
     Ok(())
