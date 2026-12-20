@@ -196,13 +196,90 @@ impl Engine {
         let r =
             self.index
                 .ingest_and_refold(&[item], now, fold::fold_ticket, fold::fold_project)?;
-        // Record the directory listing now that the lock is still held.
-        self.refresh_locked()?;
+        // Record the directory listing now that the lock is still held. The change is written
+        // and ingested: a failure here must not report the write as failed (a retry would
+        // write it twice); the next operation's refresh fails closed if the data is bad.
+        if let Err(e) = self.refresh_locked() {
+            self.warn(
+                "refresh",
+                None,
+                format!("the change was written; refreshing after it failed: {e}"),
+            );
+        }
         Ok(Committed {
             change: Some(id),
             hlc: Some(hlc),
             out,
             new_conflicts: r.refolded.new_conflicts,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use matyan_store::Env;
+
+    use super::*;
+    use crate::{CreateRequest, ErrorCode, InitOptions, ListFilter, OpenOptions};
+
+    /// Once the change is written and ingested (step 9), the write has succeeded: a failure of
+    /// the refresh after it (here a bad file that appeared meanwhile, as a hand-run `git pull`
+    /// can bring) is a warning, not an error that makes the caller write it again. The next
+    /// operation still fails closed.
+    #[test]
+    fn a_failed_refresh_after_the_ingest_does_not_fail_the_write() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = matyan_store::fsutil::canonicalize(tmp.path()).unwrap();
+        let root = base.join("demo");
+        std::fs::create_dir_all(&root).unwrap();
+        let env = Env {
+            matyan_home: Some(base.join("home")),
+            matyan_machine: Some("laptop".into()),
+            matyan_human: Some("alice".into()),
+            ..Env::default()
+        };
+        Engine::init(
+            InitOptions {
+                project: Some("demo".into()),
+                prefix: Some("mt".into()),
+                data: Some("dir:.matyan-data".into()),
+                dir: None,
+            },
+            OpenOptions::with_env(&root, env.clone()),
+        )
+        .unwrap();
+        let mut e = Engine::open(OpenOptions::with_env(&root, env)).unwrap();
+        let id = e
+            .create(&CreateRequest {
+                title: "Noted".into(),
+                ..Default::default()
+            })
+            .unwrap()
+            .ticket
+            .id;
+        let tid = TicketId::parse(&id).unwrap();
+        let ops_dir = e.locs.ops_dir();
+        e.take_warnings();
+        let c = e
+            .commit(|p| {
+                let month = Hlc::new(p.now_ms, 0).month_dir();
+                std::fs::create_dir_all(ops_dir.join(&month)).unwrap();
+                let bad = format!("20261220T000000000Z-0-{}.json", "0".repeat(32));
+                std::fs::write(ops_dir.join(&month).join(bad), b"{\"not\":\"a change\"}\n")
+                    .unwrap();
+                p.ops.push(Op::Note {
+                    ticket: tid.clone(),
+                    kind: "comment".into(),
+                    body: "written once".into(),
+                });
+                Ok(())
+            })
+            .expect("the write succeeded");
+        let change = c.change.expect("a change was written");
+        assert!(e.index.get_change(&change).unwrap().is_some());
+        let w = e.take_warnings();
+        assert!(w.iter().any(|w| w.kind == "refresh"), "{w:?}");
+        let err = e.list(&ListFilter::default()).unwrap_err();
+        assert_eq!(err.code, ErrorCode::InvalidData);
     }
 }

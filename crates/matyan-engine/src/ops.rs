@@ -5,7 +5,7 @@
 //! IDs in requests are given as clients receive them (any form of cli.md section 1); the
 //! engine resolves them under the write lock.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use matyan_core::{ActorKind, ChangeId, Conflict, ConflictKind, Op, OpId, TicketId, TicketState};
 use matyan_index::ClaimInfo;
@@ -473,12 +473,14 @@ impl Plan<'_> {
     }
 
     /// Automatic renewal (mcp.md 3.4): when this session holds the ticket and less than half
-    /// of its lease remains, a renewing claim with the lease it last used.
+    /// of its lease remains, a renewing claim with the lease it last used. "Holds" is the
+    /// fold's holder, so a lease that ran out with no successor is renewed too, as `claim`
+    /// renews it.
     pub(crate) fn auto_renew(&mut self, id: &TicketId) -> Result<()> {
         let Some(c) = self.claim_info(id)? else {
             return Ok(());
         };
-        if c.holder != self.actor_id || !c.is_active(self.now_ms, self.lease_rule) {
+        if c.holder != self.actor_id {
             return Ok(());
         }
         let Some(state) = self.index.get_ticket(id)? else {
@@ -721,6 +723,8 @@ fn release_status(
                     format!("default_status {d} is not a status of this project"),
                 ));
             }
+            // The release rule writes `set status` too (mcp.md 3.3: every path).
+            p.check_status(&d)?;
             Some(d)
         }
         None => from.clone(),
@@ -1478,10 +1482,44 @@ impl Engine {
             }
         }
         self.op(|e| {
+            let mut warnings = Vec::new();
             let c = e.commit(|p| {
                 let current = p.project.config(key).cloned();
                 if current.as_ref() == Some(&value) || (current.is_none() && value.is_null()) {
                     return Ok(false);
+                }
+                if well_known {
+                    // The `config` check of `doctor` (cli.md 6.22), for the value written: the
+                    // statuses `default_status` and `human_only` name must exist. A new
+                    // `statuses` list is not refused for what it drops, so that the statuses can
+                    // be renamed one key at a time (set `default_status` next); doctor reports
+                    // the rest.
+                    let after = settings::with_value(&p.settings, key, &value);
+                    let problems = settings::status_problems(&after);
+                    let own: Vec<&str> = problems
+                        .iter()
+                        .filter(|(k, _)| *k == key)
+                        .map(|(_, m)| m.as_str())
+                        .collect();
+                    if !own.is_empty() {
+                        return Err(Error::arg(format!(
+                            "{}; statuses: {}",
+                            own.join("; "),
+                            settings::status_names(&after)
+                        )));
+                    }
+                    let before = settings::status_problems(&p.settings);
+                    let new: Vec<&str> = problems
+                        .iter()
+                        .filter(|x| !before.contains(x))
+                        .map(|(_, m)| m.as_str())
+                        .collect();
+                    if !new.is_empty() {
+                        warnings.push(format!(
+                            "after this change {}; `matyan doctor` reports it",
+                            new.join("; ")
+                        ));
+                    }
                 }
                 p.ops.push(Op::Config {
                     key: key.to_string(),
@@ -1490,6 +1528,9 @@ impl Engine {
                 check_values(p.actor, &p.ops)?;
                 Ok(true)
             })?;
+            for w in warnings {
+                e.warn("config", None, w);
+            }
             let items = if c.out {
                 vec![format!("{key} set")]
             } else {
@@ -1551,7 +1592,12 @@ impl Engine {
                     req.choice = Some(Choice::Edit);
                 }
                 if let Some(v) = &set_value {
-                    let conf = e.index.conflict(&cfs[0])?.expect("listed above");
+                    // An earlier ticket's write refreshes, and a change it picks up can give
+                    // this conflict another candidate, and so another ID.
+                    let conf = e
+                        .index
+                        .conflict(&cfs[0])?
+                        .ok_or_else(|| Error::not_found(format!("no conflict {}", cfs[0])))?;
                     match (conf.kind, conf.field.as_deref()) {
                         (ConflictKind::Field, Some(f)) => set_known_field(&mut req, f, v.clone())?,
                         _ => {
@@ -1648,14 +1694,17 @@ fn plan_update(
     state: &TicketState,
     req: &UpdateRequest,
 ) -> Result<UpdateOut> {
-    // A deleted ticket accepts only a restore or resolutions (mcp.md 5.7).
+    // A deleted ticket accepts only a restore or resolutions (mcp.md 5.7). `deleted: true`
+    // together with resolutions is `resolve --delete` (cli.md 6.14) on a ticket that is
+    // deleted already, typically the result of a `delete` conflict: it writes no `set`.
+    let resolves = !req.resolve.is_empty() || !req.resolutions.is_empty();
     if state.deleted() && req.deleted != Some(false) {
         let other = req.title.is_some()
             || req.status.is_some()
             || req.priority.is_some()
             || req.assignee.is_some()
             || req.ticket_type.is_some()
-            || req.deleted.is_some()
+            || (req.deleted.is_some() && !resolves)
             || !req.labels.is_empty()
             || !req.deps.is_empty()
             || !req.links.is_empty()
@@ -1819,6 +1868,25 @@ fn plan_update(
     // Conflict resolution (mcp.md 3.7): `resolve` with the call's `choice` and `pick`, then
     // the per-conflict `resolutions`, all in this change.
     let changes_anything = !p.ops.is_empty();
+    let mut fields: BTreeSet<String> = [
+        ("title", req.title.is_some()),
+        ("status", req.status.is_some()),
+        ("priority", req.priority.is_some()),
+        ("assignee", req.assignee.is_some()),
+        ("type", req.ticket_type.is_some()),
+        ("deleted", req.deleted.is_some()),
+    ]
+    .into_iter()
+    .filter(|(_, given)| *given)
+    .map(|(f, _)| f.to_string())
+    .collect();
+    fields.extend(req.fields.keys().cloned());
+    let call = CallEdits {
+        changes_anything,
+        fields,
+        desc: req.description.is_some(),
+        deleted: req.deleted,
+    };
     let wanted: Vec<(String, Option<Choice>, Option<String>)> = req
         .resolve
         .iter()
@@ -1879,7 +1947,7 @@ fn plan_update(
         } else {
             Choice::Keep
         });
-        let r = resolve_one(p, id, state, pick.as_deref(), &conf, ch, changes_anything)?;
+        let r = resolve_one(p, id, state, pick.as_deref(), &conf, ch, &call)?;
         resolve_ops.push(Op::Resolve {
             ticket: id.clone(),
             conflict: cf.to_string(),
@@ -1919,9 +1987,11 @@ fn plan_update(
                     )
                     .with_hint("only the holder, or the human, can release it"));
                 }
-                let sets_status = p.ops.iter().any(
-                    |o| matches!(o, Op::Set { ticket, field, .. } if ticket == id && field == "status"),
-                );
+                // A requested status counts even when it is current and wrote no op.
+                let sets_status = req.status.is_some()
+                    || p.ops.iter().any(
+                        |o| matches!(o, Op::Set { ticket, field, .. } if ticket == id && field == "status"),
+                    );
                 if !sets_status {
                     let s = release_status(p, id, state, None)?;
                     if s.changed() {
@@ -1960,6 +2030,20 @@ fn plan_update(
     })
 }
 
+/// What an update call itself asks for besides its resolutions: what choice `edit` needs, and
+/// what a candidate choice must not also set (mcp.md 3.7). A requested value that is already
+/// current writes no op but still counts as set.
+struct CallEdits {
+    /// The plan wrote an op before the resolutions.
+    changes_anything: bool,
+    /// The fields the call sets, `deleted` included.
+    fields: BTreeSet<String>,
+    /// The call changes the description.
+    desc: bool,
+    /// The call's `deleted`: `Some(true)` deletes the ticket, even one that is deleted already.
+    deleted: Option<bool>,
+}
+
 /// One resolution: (recorded choice, pick, effect text). Adds the ops that set the chosen state.
 fn resolve_one(
     p: &mut Plan<'_>,
@@ -1968,7 +2052,7 @@ fn resolve_one(
     pick: Option<&str>,
     conf: &Conflict,
     choice: Choice,
-    changes_anything: bool,
+    call: &CallEdits,
 ) -> Result<(String, Option<OpId>, String)> {
     let field_desc = |v: Option<&Value>| item_value(v);
     // The candidate for ours, theirs or pick.
@@ -2056,21 +2140,28 @@ fn resolve_one(
                 Ok((choice.as_str().into(), None, effect))
             }
             Choice::Edit => {
-                // Deleting the ticket settles any conflict on it (cli.md 6.14 `--delete`).
-                let deletes = p.ops.iter().any(|o| {
-                    matches!(o, Op::Set { field, value, .. }
-                        if field == "deleted" && value == &Value::Bool(true))
-                });
+                // Deleting the ticket settles any conflict on it (cli.md 6.14 `--delete`), also
+                // when it is deleted already.
+                let deletes = call.deleted == Some(true)
+                    || p.ops.iter().any(|o| {
+                        matches!(o, Op::Set { field, value, .. }
+                            if field == "deleted" && value == &Value::Bool(true))
+                    });
                 let ok = deletes
                     || match (conf.kind, conf.field.as_deref()) {
-                        (ConflictKind::Field, Some(f)) => p
-                            .ops
-                            .iter()
-                            .any(|o| matches!(o, Op::Set { field, .. } if field == f)),
-                        (ConflictKind::Desc, _) => {
-                            p.ops.iter().any(|o| matches!(o, Op::Desc { .. }))
+                        (ConflictKind::Field, Some(f)) => {
+                            call.fields.contains(f)
+                                || p.ops
+                                    .iter()
+                                    .any(|o| matches!(o, Op::Set { field, .. } if field == f))
                         }
-                        _ => changes_anything,
+                        (ConflictKind::Desc, _) => {
+                            call.desc || p.ops.iter().any(|o| matches!(o, Op::Desc { .. }))
+                        }
+                        (ConflictKind::Delete, _) => {
+                            call.deleted.is_some() || call.changes_anything
+                        }
+                        _ => call.changes_anything,
                     };
                 if !ok {
                     return Err(Error::arg(format!(
@@ -2096,10 +2187,11 @@ fn resolve_one(
     let effect = match conf.kind {
         ConflictKind::Field => {
             let f = conf.field.clone().unwrap_or_default();
-            let sets_field = p
-                .ops
-                .iter()
-                .any(|o| matches!(o, Op::Set { field, .. } if *field == f));
+            // A requested value counts even when it is current and wrote no op.
+            let sets_field = call.fields.contains(&f)
+                || p.ops
+                    .iter()
+                    .any(|o| matches!(o, Op::Set { field, .. } if *field == f));
             if sets_field {
                 return Err(Error::arg(format!(
                     "choice {} for {} takes a candidate's {f}; don't also set {f} in the same call",
@@ -2122,6 +2214,14 @@ fn resolve_one(
             }
         }
         ConflictKind::Desc => {
+            if call.desc {
+                return Err(Error::arg(format!(
+                    "choice {} for {} takes a candidate's description; don't also change the \
+                     description in the same call",
+                    choice.as_str(),
+                    conf.id
+                )));
+            }
             let changes = p.index.changes_for_ticket(id)?;
             let text = fold::version_text(&changes, id, x.op.change.as_str()).unwrap_or_default();
             if text == state.description.text {
@@ -2137,6 +2237,26 @@ fn resolve_one(
         }
         ConflictKind::Delete => {
             let is_delete = conf.result.as_ref() == Some(&x.op);
+            // The call sets `deleted` itself (the TUI's `D` stages a delete next to the other
+            // rows' choices): a candidate that agrees writes nothing more; one that contradicts
+            // it would leave two `set deleted` ops in one change.
+            if let Some(d) = call.deleted {
+                if d != is_delete {
+                    return Err(Error::arg(format!(
+                        "choice {} for {} {} the ticket, but the same call sets deleted {d}",
+                        choice.as_str(),
+                        conf.id,
+                        if is_delete { "deletes" } else { "restores" },
+                    )));
+                }
+                let effect = match (d, state.deleted()) {
+                    (true, true) => "stays deleted",
+                    (true, false) => "deleted",
+                    (false, true) => "restored",
+                    (false, false) => "stays restored",
+                };
+                return Ok((recorded.into(), Some(x.op.clone()), effect.into()));
+            }
             if is_delete {
                 if state.deleted() {
                     "stays deleted".into()

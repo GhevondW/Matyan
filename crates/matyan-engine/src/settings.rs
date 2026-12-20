@@ -134,6 +134,71 @@ pub fn check_value(key: &str, value: &Value) -> Result<(), String> {
     }
 }
 
+/// The settings as they would be after writing `value` (shape-checked with [`check_value`])
+/// for the well-known key `key`; `null` is the key's default. Other keys change nothing.
+pub fn with_value(s: &ProjectSettings, key: &str, value: &Value) -> ProjectSettings {
+    let d = ProjectSettings::default();
+    let mut s = s.clone();
+    match key {
+        "statuses" => {
+            s.statuses = value.as_array().map_or(d.statuses, |items| {
+                items
+                    .iter()
+                    .filter_map(|i| {
+                        Some(StatusDef {
+                            name: i.get("name")?.as_str()?.to_string(),
+                            category: i.get("category")?.as_str()?.parse().ok()?,
+                        })
+                    })
+                    .collect()
+            })
+        }
+        "default_status" => {
+            s.default_status = value.as_str().map_or(d.default_status, str::to_string)
+        }
+        "human_only" => {
+            s.human_only = value.as_array().map_or(d.human_only, |items| {
+                items
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect()
+            })
+        }
+        "lease_s" => {
+            s.lease_s = value
+                .as_u64()
+                .and_then(|n| u32::try_from(n).ok())
+                .unwrap_or(d.lease_s)
+        }
+        "sync_before_claim" => s.sync_before_claim = value.as_bool().unwrap_or(d.sync_before_claim),
+        "context" => s.context = value.as_str().map(str::to_string),
+        _ => {}
+    }
+    s
+}
+
+/// The names that `default_status` and `human_only` give but that are not statuses, as
+/// `(key, message)`: the status part of the `config` check of `matyan doctor`.
+pub fn status_problems(s: &ProjectSettings) -> Vec<(&'static str, String)> {
+    let mut out = Vec::new();
+    if !s.is_known_status(&s.default_status) {
+        out.push((
+            "default_status",
+            format!("default_status {} is not a status", s.default_status),
+        ));
+    }
+    for h in &s.human_only {
+        if !s.is_known_status(h) {
+            out.push((
+                "human_only",
+                format!("human_only names {h}, which is not a status"),
+            ));
+        }
+    }
+    out
+}
+
 /// The problems of the settings as a whole (the `config` check of `matyan doctor`): every
 /// `human_only` name and `default_status` must be statuses; a context over 8,000 characters is
 /// a warning. Returns `(failures, warnings)`.

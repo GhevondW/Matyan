@@ -295,6 +295,10 @@ impl Engine {
             0
         };
         let fresh = session.last_seq == 0 && session.epoch.is_empty();
+        // The index was rebuilt since the session last looked: every change has a new `seq`, so
+        // "changed since" can't be told apart from the whole history. Conflicts are still
+        // checked (delivered ones are remembered by ID); `changed` starts again from here.
+        let rebuilt = !session.epoch.is_empty() && session.epoch != version.epoch;
         let ctx = self.read_ctx()?;
 
         // Claims: lost or expired.
@@ -382,7 +386,12 @@ impl Engine {
             }
 
             // Changes by others on tickets held right now.
-            for id in self.index.tickets_changed_since(since)? {
+            let changed = if rebuilt {
+                Vec::new()
+            } else {
+                self.index.tickets_changed_since(since)?
+            };
+            for id in changed {
                 let held = ctx
                     .summaries
                     .get(&id)
@@ -395,7 +404,9 @@ impl Engine {
                 for (i, c) in changes.iter().enumerate() {
                     let seq = self.index.change_file(&c.id)?.map(|f| f.seq).unwrap_or(0);
                     let actor = c.change.actor.id();
-                    if seq > since && actor != me {
+                    // Up to the `seq` recorded below: a change another process ingests while
+                    // this runs is reported by the next call, not by both.
+                    if seq > since && seq <= version.seq && actor != me {
                         new_by.entry(actor).or_default().push(i);
                     }
                 }

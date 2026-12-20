@@ -13,8 +13,19 @@ pub struct Cycle {
     /// `cf-` and 12 hex characters over `["cycle", [sorted members]]`.
     pub id: String,
     /// The members in cycle order, starting at the smallest ID: each depends on the next, and
-    /// the last on the first.
+    /// the last on the first. This is a shortest cycle through the smallest member, so a
+    /// component with more tickets than one cycle covers has tickets that are not listed here.
     pub members: Vec<String>,
+    /// Every ticket of the strongly connected component (format.md 8.9), sorted: the tickets
+    /// the conflict belongs to.
+    pub component: Vec<String>,
+}
+
+impl Cycle {
+    /// Whether `ticket` is in the cycle's component.
+    pub fn involves(&self, ticket: &str) -> bool {
+        self.component.iter().any(|m| m == ticket)
+    }
 }
 
 /// Every cycle of the project, sorted by ID.
@@ -35,6 +46,7 @@ pub fn cycles(state: &State) -> Vec<Cycle> {
             Cycle {
                 id: c.id,
                 members: cycle_order(&graph, &set),
+                component: set.iter().map(|s| s.to_string()).collect(),
             }
         })
         .collect()
@@ -122,5 +134,51 @@ mod tests {
         .into_iter()
         .collect();
         assert_eq!(cycle_order(&graph, &set), vec!["mt-a", "mt-c", "mt-b"]);
+    }
+
+    /// One conflict per strongly connected component (format.md 8.9): a ticket of the
+    /// component that the displayed shortest cycle leaves out still belongs to it.
+    #[test]
+    fn a_cycle_keeps_its_whole_component() {
+        use matyan_core::validate::encode_valid;
+        use matyan_core::{Actor, ActorKind, Change, Hlc, Op, ReplicaId, TicketId};
+
+        let [a, b, c] = ["mt-aaaa1", "mt-aaaa2", "mt-aaaa3"].map(|s| TicketId::parse(s).unwrap());
+        let mut ops: Vec<Op> = [&a, &b, &c]
+            .into_iter()
+            .map(|t| Op::Create { ticket: t.clone() })
+            .collect();
+        // a <-> b <-> c: the shortest cycle through a is a -> b -> a.
+        for (from, to) in [(&a, &b), (&b, &a), (&b, &c), (&c, &b)] {
+            ops.push(Op::Add {
+                ticket: from.clone(),
+                field: "deps".into(),
+                value: to.to_string(),
+            });
+        }
+        let change = Change {
+            v: 1,
+            hlc: Hlc::new(1_766_188_800_000, 0),
+            replica: ReplicaId::parse("r0001").unwrap(),
+            actor: Actor {
+                kind: ActorKind::Human,
+                name: "alice".into(),
+                machine: "laptop".into(),
+                model: None,
+                session: None,
+                extra: BTreeMap::new(),
+            },
+            seen: BTreeMap::new(),
+            ops,
+            extra: BTreeMap::new(),
+        };
+        let (_, _, record) = encode_valid(&change).unwrap();
+        let state = matyan_core::fold::fold(&[record]);
+        let all = cycles(&state);
+        assert_eq!(all.len(), 1, "{all:?}");
+        assert_eq!(all[0].members, vec!["mt-aaaa1", "mt-aaaa2"]);
+        assert_eq!(all[0].component, vec!["mt-aaaa1", "mt-aaaa2", "mt-aaaa3"]);
+        assert!([&a, &b, &c].iter().all(|t| all[0].involves(t.as_str())));
+        assert!(!all[0].involves("mt-aaaa4"));
     }
 }
