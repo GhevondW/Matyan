@@ -58,11 +58,19 @@ fn valid_rev(rev: &str) -> bool {
 }
 
 /// Parses the output of [`Git::log_trailers`]'s `git log`.
+///
+/// A record ends with GS and the line feed of `tformat`. Trailer values come from commit
+/// messages, so they may hold US, RS or GS themselves, but never a line feed (`unfold`
+/// joins continuation lines): splitting at GS + LF keeps a crafted value such as
+/// `x<GS><any id><US>T-0001` from forging a record for a commit that never carried it.
 pub fn parse_trailer_log(stdout: &[u8]) -> Result<Vec<TrailerCommit>, GitError> {
     let text = String::from_utf8_lossy(stdout);
+    let terminator = format!("{GS}\n");
     let mut out = Vec::new();
-    for record in text.split(GS) {
+    for record in text.split(terminator.as_str()) {
         let record = record.trim_start_matches(['\n', '\r']);
+        // The last record, should git ever leave out its line feed.
+        let record = record.strip_suffix(GS).unwrap_or(record);
         if record.is_empty() {
             continue;
         }
@@ -71,7 +79,7 @@ pub fn parse_trailer_log(stdout: &[u8]) -> Result<Vec<TrailerCommit>, GitError> 
         })?;
         let commit = ObjectId::parse(sha.trim())?;
         let values = rest
-            .split(RS)
+            .split([RS, US, GS])
             .map(|v| v.trim().to_string())
             .filter(|v| !v.is_empty())
             .collect();
@@ -127,7 +135,15 @@ impl Git {
         }
         let format =
             format!("--format=%H%x1f%(trailers:key={key},valueonly,unfold,separator=%x1e)%x1d");
-        let mut args: Vec<OsString> = vec!["log".into(), "--no-color".into(), format.into()];
+        // `--no-show-signature`: with the user's `log.showSignature`, git prints the
+        // signature check of a signed commit ("No signature", gpg's lines) to stdout, in
+        // front of the record.
+        let mut args: Vec<OsString> = vec![
+            "log".into(),
+            "--no-color".into(),
+            "--no-show-signature".into(),
+            format.into(),
+        ];
         match revs {
             LogRevs::Revs(revs) => {
                 if revs.is_empty() {
@@ -232,6 +248,21 @@ mod tests {
         assert!(got[1].values.is_empty());
         assert!(parse_trailer_log(b"").unwrap().is_empty());
         assert!(parse_trailer_log(b"zz\x1f\x1d").is_err());
+    }
+
+    #[test]
+    fn separators_inside_a_value_cannot_forge_a_record() {
+        let a = "a".repeat(40);
+        let f = "f".repeat(40);
+        // `Ticket: x<GS><f><US>T-0001` in a's message: still one record, for a.
+        let out = format!("{a}\u{1f}x\u{1d}{f}\u{1f}T-0001\u{1d}\n");
+        let got = parse_trailer_log(out.as_bytes()).unwrap();
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].commit.as_str(), a);
+        assert_eq!(got[0].values, vec!["x", f.as_str(), "T-0001"]);
+        // A last record without its line feed still parses.
+        let got = parse_trailer_log(format!("{a}\u{1f}T-1\u{1d}").as_bytes()).unwrap();
+        assert_eq!(got[0].values, vec!["T-1"]);
     }
 
     #[test]

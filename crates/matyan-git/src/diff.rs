@@ -142,7 +142,8 @@ pub enum RejectReason {
     Symlink,
     /// A submodule (mode 160000) was added.
     Submodule,
-    /// Any other mode or status.
+    /// Any other mode or status, or an op path that could leave the data dir (a `..`, `.`
+    /// or empty segment, a `\`, a drive prefix).
     Unsupported,
 }
 
@@ -206,6 +207,18 @@ impl Changes {
                 out.non_op.push(e);
                 continue;
             }
+            // A tree from a remote can hold any entry name (fetch does not fsck), so an op
+            // path such as `../../x/ops/2026-12/<name>.json` would make the caller write
+            // outside the data dir. No project dir has such a segment (format.md section 2).
+            // A `.git` segment is refused too: a fast-forward would take it, while the
+            // union merge cannot (`update-index` skips it), so replicas would disagree.
+            if !is_safe_tree_path(&e.path) {
+                out.rejected.push(Rejection {
+                    path: e.path,
+                    reason: RejectReason::Unsupported,
+                });
+                continue;
+            }
             match e.status {
                 DiffStatus::Added if mode::is_regular(e.new_mode) => out.additions.push(Addition {
                     path: e.path,
@@ -260,6 +273,42 @@ impl Changes {
             }
         }
     }
+}
+
+/// Whether every `/`-separated segment of a tree path can be joined to a directory without
+/// leaving it, on every platform, and git would put it in an index: no empty, `.` or `..`
+/// segment, no `\` (a separator on Windows), no Windows drive prefix (`C:`) and no `.git`.
+pub(crate) fn is_safe_tree_path(path: &str) -> bool {
+    path.split('/').all(|seg| {
+        let b = seg.as_bytes();
+        !seg.is_empty()
+            && seg != "."
+            && seg != ".."
+            && !seg.contains('\\')
+            && !(b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':')
+            && !is_dotgit_segment(seg)
+    })
+}
+
+/// Whether a segment names `.git` the way git's `verify_path` sees it, so that `update-index`
+/// skips the path: in any case, with NTFS's trailing dots, spaces and `:<stream>`, as the
+/// NTFS short name `git~1`, or with code points that HFS+ ignores.
+fn is_dotgit_segment(seg: &str) -> bool {
+    let visible: String = seg
+        .chars()
+        .filter(|c| {
+            !matches!(
+                c,
+                '\u{200c}'..='\u{200f}'
+                    | '\u{202a}'..='\u{202e}'
+                    | '\u{206a}'..='\u{206f}'
+                    | '\u{feff}'
+            )
+        })
+        .collect();
+    let name = visible.split(':').next().unwrap_or("");
+    let name = name.trim_end_matches(['.', ' ']);
+    name.eq_ignore_ascii_case(".git") || name.eq_ignore_ascii_case("git~1")
 }
 
 /// How the incoming commit `R` relates to ours, `H`.

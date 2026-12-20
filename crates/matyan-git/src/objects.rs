@@ -4,6 +4,7 @@
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 
+use crate::diff::is_safe_tree_path;
 use crate::diff::mode;
 use crate::error::GitError;
 use crate::oid::{self, ObjectId};
@@ -13,6 +14,12 @@ use crate::repo::Repo;
 /// How many objects one `cat-file --batch` process reads before the next one starts, so
 /// that memory stays bounded when a fresh clone materializes 100k files.
 const BLOB_CHUNK: usize = 1000;
+
+/// How many files one `hash-object --stdin-paths` process hashes. Every git command has
+/// the local timeout (60 s), and hashing reads (and with `-w` writes) one file per path:
+/// a big P-commit (an import of thousands of tickets) on a slow disk, or on Windows with a
+/// virus scanner, must not need more than that from a single process.
+const HASH_CHUNK: usize = 500;
 
 /// One blob read by [`Repo::blobs`].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -65,12 +72,10 @@ impl Repo {
     /// `git hash-object [-w] --no-filters --stdin-paths`: the blob IDs of files, in order.
     /// The paths must be absolute and must not contain line breaks. `--no-filters` means
     /// the bytes are taken as they are: no line-ending conversion, whatever the config.
-    /// With `write`, the blobs are stored (P-commit step 6).
+    /// With `write`, the blobs are stored (P-commit step 6). One process hashes at most 500
+    /// files, so each stays well inside the local timeout however many files there are.
     pub fn hash_files(&self, paths: &[PathBuf], write: bool) -> Result<Vec<ObjectId>, GitError> {
-        if paths.is_empty() {
-            return Ok(Vec::new());
-        }
-        let mut input = String::new();
+        let mut lines = Vec::with_capacity(paths.len());
         for p in paths {
             let s = p.to_str().ok_or_else(|| {
                 GitError::InvalidInput(format!("path is not UTF-8: {}", p.display()))
@@ -80,25 +85,33 @@ impl Repo {
                     "hash_files needs absolute paths without line breaks: {s:?}"
                 )));
             }
-            input.push_str(s);
-            input.push('\n');
+            lines.push(s);
         }
         let mut args = vec!["hash-object"];
         if write {
             args.push("-w");
         }
         args.extend(["--no-filters", "--stdin-paths"]);
-        let out = self.command(&args).stdin(input).run()?;
-        let ids: Vec<ObjectId> = out
-            .stdout_text()
-            .lines()
-            .map(|l| ObjectId::parse(l.trim()))
-            .collect::<Result<_, _>>()?;
-        if ids.len() != paths.len() {
-            return Err(GitError::parse(
-                "hash-object",
-                format!("{} ids for {} paths", ids.len(), paths.len()),
-            ));
+        let mut ids = Vec::with_capacity(paths.len());
+        for chunk in lines.chunks(HASH_CHUNK) {
+            let mut input = String::new();
+            for s in chunk {
+                input.push_str(s);
+                input.push('\n');
+            }
+            let out = self.command(&args).stdin(input).run()?;
+            let got: Vec<ObjectId> = out
+                .stdout_text()
+                .lines()
+                .map(|l| ObjectId::parse(l.trim()))
+                .collect::<Result<_, _>>()?;
+            if got.len() != chunk.len() {
+                return Err(GitError::parse(
+                    "hash-object",
+                    format!("{} ids for {} paths", got.len(), chunk.len()),
+                ));
+            }
+            ids.extend(got);
         }
         Ok(ids)
     }
@@ -168,7 +181,9 @@ impl Repo {
     /// Which committed op files of `treeish` differ from the files under `dir` (the data
     /// dir, whose root is the tree root): missing, not a regular file, or other bytes. Files
     /// in `dir` that the tree lacks (pending changes) are not reported. Hashes every
-    /// committed file, so it is meant for `doctor` and repairs, not for every sync.
+    /// committed file, so it is meant for `doctor` and repairs, not for every sync. An op
+    /// path that would leave `dir` (a `..` segment, ...; see the gate) is skipped, never
+    /// looked at: a branch changed outside Matyan may hold one, and P-reconcile refuses it.
     pub fn compare_with_dir(
         &self,
         treeish: &ObjectId,
@@ -178,7 +193,7 @@ impl Repo {
         let entries: Vec<TreeEntry> = self
             .list_tree(treeish)?
             .into_iter()
-            .filter(|e| is_op_path(&e.path))
+            .filter(|e| is_op_path(&e.path) && is_safe_tree_path(&e.path))
             .collect();
         let mut mismatches = Vec::new();
         let mut to_hash: Vec<(usize, PathBuf)> = Vec::new();
@@ -188,7 +203,13 @@ impl Repo {
                 p.push(seg);
             }
             match std::fs::symlink_metadata(&p) {
-                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                // NotADirectory: a file stands where a parent directory should be.
+                Err(err)
+                    if matches!(
+                        err.kind(),
+                        std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+                    ) =>
+                {
                     mismatches.push((e.path.clone(), DirMismatch::Missing));
                 }
                 Err(err) => return Err(GitError::io(format!("reading {}", p.display()), err)),

@@ -10,7 +10,8 @@ use crate::exec;
 use crate::git::{Git, InvocationSpec};
 use crate::oid::ObjectId;
 use crate::repo::{
-    Repo, RepoOptions, branch_ref, check_branch, check_remote, failed, tracking_ref,
+    Repo, RepoOptions, branch_ref, check_branch, check_remote, failed, prepare_hooks_dir,
+    tracking_ref,
 };
 
 /// The result of [`Repo::fetch_branch`].
@@ -143,7 +144,14 @@ impl Repo {
             .command(["ls-remote", "--symref", "--", remote, "HEAD"])
             .network()
             .run()?;
-        Ok(parse_symref_head(&out.stdout_text()))
+        match parse_symref_head(&out.stdout_text()) {
+            // The remote chooses the name; the engine puts it into `symbolic-ref HEAD`.
+            Some(b) if check_branch(&b).is_err() => Err(GitError::parse(
+                "ls-remote",
+                format!("the remote's default branch {b:?} is not a branch name"),
+            )),
+            other => Ok(other),
+        }
     }
 
     /// Whether the remote has `refs/heads/<b>`: `git ls-remote --exit-code --heads <r>
@@ -308,7 +316,9 @@ impl Git {
     /// The caller holds the data repo's `write.lock`. On a failure the temp dir is removed
     /// and git's error returned; classify it with [`GitError::remote_failure`].
     pub fn clone_bare(&self, url: &str, dest: &Path, opts: RepoOptions) -> Result<Repo, GitError> {
-        if url.is_empty() || url.contains(['\n', '\r', '\0']) {
+        // The URL comes from a manifest, which is untrusted (runtime.md section 9.2): one
+        // starting with `-` is refused even though it is passed after `--`.
+        if url.is_empty() || url.starts_with('-') || url.contains(['\n', '\r', '\0']) {
             return Err(GitError::InvalidInput(format!("bad url {url:?}")));
         }
         let dest = exec::absolute(dest)?;
@@ -324,11 +334,13 @@ impl Git {
             .to_path_buf();
         std::fs::create_dir_all(&parent)
             .map_err(|e| GitError::io(format!("creating {}", parent.display()), e))?;
-        std::fs::create_dir_all(&opts.hooks_dir)
-            .map_err(|e| GitError::io(format!("creating {}", opts.hooks_dir.display()), e))?;
+        // The clone itself runs the `reference-transaction` hook, so the hooks dir must be
+        // empty now, not only when `Repo::open` checks it afterwards.
+        let hooks_dir = exec::absolute(&opts.hooks_dir)?;
+        prepare_hooks_dir(&hooks_dir)?;
         let tmp = temp_sibling(&dest);
         let mut hooks = OsString::from("core.hooksPath=");
-        hooks.push(exec::absolute(&opts.hooks_dir)?);
+        hooks.push(&hooks_dir);
         let mut env: Vec<(OsString, OsString)> = Vec::new();
         if !opts.interactive {
             env.push(("GIT_TERMINAL_PROMPT".into(), "0".into()));

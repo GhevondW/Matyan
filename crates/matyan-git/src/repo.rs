@@ -198,17 +198,15 @@ impl Repo {
     }
 
     /// Resolves a full ref name (`refs/heads/<b>`, `refs/remotes/<r>/<b>`) to the object it
-    /// points at: `git rev-parse -q --verify <ref>`. `None` if the ref does not exist.
+    /// points at, the `git rev-parse -q --verify <ref>` of runtime.md section 9.4. `None` if
+    /// the ref does not exist.
+    ///
+    /// The lookup is exact, as `update-ref` is: `rev-parse` would fall back to other refs
+    /// when the ref is missing (`refs/tags/refs/heads/<b>`, a tag any remote can create, or
+    /// `refs/heads/refs/heads/<b>`), so it reads [`Repo::read_refs`] instead.
     pub fn resolve_ref(&self, refname: &str) -> Result<Option<ObjectId>, GitError> {
         check_refname(refname)?;
-        let out = self
-            .command(["rev-parse", "-q", "--verify", refname])
-            .output()?;
-        match out.code {
-            Some(0) => Ok(Some(oid::parse_single("rev-parse", &out.stdout)?)),
-            Some(1) => Ok(None),
-            _ => Err(failed("rev-parse", &out)),
-        }
+        Ok(self.read_refs(&[refname])?.remove(refname))
     }
 
     /// Whether a full ref name exists.
@@ -432,7 +430,9 @@ impl Repo {
     }
 }
 
-fn prepare_hooks_dir(dir: &Path) -> Result<(), GitError> {
+/// Creates the hooks dir if needed and refuses one that holds anything, so that no hook
+/// runs (runtime.md section 9.2).
+pub(crate) fn prepare_hooks_dir(dir: &Path) -> Result<(), GitError> {
     std::fs::create_dir_all(dir)
         .map_err(|e| GitError::io(format!("creating {}", dir.display()), e))?;
     let mut entries = std::fs::read_dir(dir)
