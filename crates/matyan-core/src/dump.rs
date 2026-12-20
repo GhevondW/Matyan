@@ -26,8 +26,14 @@ pub fn dump_state(state: &State) -> Value {
 }
 
 /// The dump as canonical JSON text, for byte comparison.
+///
+/// The dump nests a change's values deeper than the change did (a field value by two levels,
+/// a conflict candidate's by four), so a valid change near the nesting limit of 4.1 gives a
+/// dump past it: the dump is written by the canonical rules without that limit.
 pub fn dump_text(state: &State) -> String {
-    canonical::to_canonical_string(&dump_state(state)).expect("a dump is canonical JSON")
+    let bytes = canonical::to_canonical_unbounded(&dump_state(state))
+        .expect("a dump holds only values of valid changes");
+    String::from_utf8(bytes).expect("canonical JSON is UTF-8")
 }
 
 /// The project part of the dump: `{"config", "asks"}`.
@@ -157,4 +163,49 @@ pub fn dump_cycles(cycles: &[Cycle]) -> Value {
             })
             .collect(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Actor, ActorKind, Change, Op};
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn a_field_value_at_the_nesting_limit_dumps() {
+        // ops (2) > op (3) > value: 61 arrays reach depth 64, the limit of a change file.
+        let mut value = json!(1);
+        for _ in 0..61 {
+            value = json!([value]);
+        }
+        let ticket: crate::TicketId = "mt-7f3k9".parse().unwrap();
+        let change = Change {
+            v: 1,
+            hlc: "2026-12-20T00:01:12.004Z/0".parse().unwrap(),
+            replica: "k3m9x2q7pa".parse().unwrap(),
+            actor: Actor {
+                kind: ActorKind::Human,
+                name: "ghevond".into(),
+                machine: "laptop".into(),
+                model: None,
+                session: None,
+                extra: BTreeMap::new(),
+            },
+            seen: BTreeMap::new(),
+            ops: vec![
+                Op::Create {
+                    ticket: ticket.clone(),
+                },
+                Op::Set {
+                    ticket,
+                    field: "estimate".into(),
+                    value,
+                },
+            ],
+            extra: BTreeMap::new(),
+        };
+        let (_, _, record) = crate::validate::encode_valid(&change).unwrap();
+        let text = dump_text(&crate::fold::fold(&[record]));
+        assert!(text.contains(&format!("{}1{}", "[".repeat(61), "]".repeat(61))));
+    }
 }
