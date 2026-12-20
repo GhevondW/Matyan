@@ -335,10 +335,10 @@ fn an_agent_is_not_told_to_trust_the_project_itself() {
     let m = w.laptop();
     m.ok(&["trust", "--revoke"]);
     let o = m.agent(AGENT, "s1", &["trust"]);
-    assert_eq!(o.code, 2, "{}", o.stdout);
+    assert_eq!(o.code, 4, "{}", o.stdout);
     assert!(
         o.stdout
-            .contains("error E_ARG: trusting a project is the human's decision; ask the human"),
+            .contains("error E_HUMAN_ONLY: trusting a project is the human's decision; ask the human"),
         "{}",
         o.stdout
     );
@@ -351,6 +351,25 @@ fn an_agent_is_not_told_to_trust_the_project_itself() {
         "{}",
         o.stderr
     );
+}
+
+/// D17: an agent can't grant trust, not even with `--yes`; it may still list and revoke.
+#[test]
+fn an_agent_cannot_trust_a_project_even_with_yes() {
+    let w = World::new();
+    let m = w.laptop();
+    m.ok(&["trust", "--revoke"]);
+    let o = m.agent(AGENT, "s1", &["trust", "--yes"]);
+    assert_eq!(o.code, 4, "{}", o.stdout);
+    assert!(o.stdout.contains("E_HUMAN_ONLY"), "{}", o.stdout);
+    let listed = m.json(&["trust", "--list"]);
+    assert_eq!(listed["entries"].as_array().map(Vec::len), Some(0), "{listed}");
+    assert_eq!(m.agent(AGENT, "s1", &["trust", "--list"]).code, 0);
+    // The human trusts; then the agent may revoke (it only takes trust away).
+    m.ok(&["trust", "--yes"]);
+    let o = m.agent(AGENT, "s1", &["trust"]);
+    assert_eq!(o.code, 0, "already trusted is not an error: {}", o.stdout);
+    assert_eq!(m.agent(AGENT, "s1", &["trust", "--revoke"]).code, 0);
 }
 
 /// A `view_rejected` warning has the form of mcp.md 4.5: the kind once, then the ticket.

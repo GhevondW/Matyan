@@ -510,16 +510,21 @@ fn trust(ctx: &mut Ctx, a: &TrustArgs) -> Result<Output> {
             format!("{} is already trusted on this machine\n", info.project),
         ));
     }
+    // Trust is the human's decision (D17, runtime.md section 13): the context it unlocks can carry
+    // instructions to agents, so an agent may not grant it, not even with `--yes`. Listing,
+    // revoking and an already trusted project are fine.
+    if agent {
+        return Err(Error::new(
+            ErrorCode::HumanOnly,
+            "trusting a project is the human's decision; ask the human to run `matyan trust` in a \
+             terminal",
+        ));
+    }
     if !yes {
         if format != Format::Human || !interactive {
-            // An agent is not told to confirm it itself: trust is the human's decision (D17),
-            // as the `untrusted` notice says.
-            return Err(Error::arg(if agent {
-                "trusting a project is the human's decision; ask the human to run `matyan trust` \
-                 in a terminal"
-            } else {
-                "trusting a project needs a confirmation; run `matyan trust --yes`"
-            }));
+            return Err(Error::arg(
+                "trusting a project needs a confirmation; run `matyan trust --yes`",
+            ));
         }
         eprint!("{}", trust_prompt_text(&info));
         if !ask_yes_no("Trust this project? [y/N] ") {
